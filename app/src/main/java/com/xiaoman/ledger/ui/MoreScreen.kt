@@ -7,12 +7,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -200,146 +197,152 @@ fun MoreScreen(
                         Modifier.weight(1f).hapticClick { onOpenProfileStats(ProfileStatKind.Net) },
                     )
                 }
-            }
-    }
-    // 账号：已登录显示登录邮箱、同步状态与上次同步时间，并提供修改密码 / 退出登录 / 注销账号入口；
-    // 未登录提供登录 / 注册入口。免费环境到期前 30 天内在这里给出续费提醒。
-    val accountBlock: @Composable () -> Unit = {
-        SectionLabel("账号")
-        QzCard(contentPadding = PaddingValues(vertical = 4.dp)) {
-            if (account == null) {
-                MenuRow(
-                    icon = Icons.Rounded.PersonAdd,
-                    title = "登录 / 注册云端账号",
-                    subtitle = "当前为离线使用 · 登录后自动同步账目到云端",
-                    onClick = onOpenAccount,
-                )
-            } else {
-                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.height(if (wide) 14.dp else 12.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink.copy(alpha = 0.08f)))
+                Spacer(Modifier.height(if (wide) 13.dp else 11.dp))
+                // 账号区合并进资料卡：未登录时是登录入口；已登录时显示邮箱、同步状态、上次同步时间与账号操作
+                if (account == null) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .hapticClick(onClick = onOpenAccount)
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Box(
                             Modifier
-                                .size(40.dp)
+                                .size(if (wide) 38.dp else 34.dp)
                                 .clip(CircleShape)
                                 .background(if (c.dark) c.insetDeep else Color(0xFF1D1E1B)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                account.email.take(1).uppercase(),
-                                color = QzFixed.Lime,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
+                            Icon(
+                                Icons.Rounded.PersonAdd,
+                                contentDescription = null,
+                                tint = QzFixed.Lime,
+                                modifier = Modifier.size(if (wide) 19.dp else 17.dp),
                             )
                         }
-                        Spacer(Modifier.width(11.dp))
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                account.email,
+                                "登录 / 注册云端账号",
                                 color = c.ink,
-                                fontSize = 14.5.sp,
+                                fontSize = if (wide) 14.5.sp else 14.sp,
                                 fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                "当前离线使用 · 登录后自动同步账目到云端",
+                                color = c.ink2,
+                                fontSize = if (wide) 12.sp else 11.5.sp,
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = c.ink2,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                } else {
+                    val statusColor = when {
+                        syncStatus.syncing -> c.ink2
+                        syncStatus.offline || syncStatus.pending > 0 -> Color(0xFFE6A23C)
+                        syncStatus.failed -> Color(0xFFE6A23C)
+                        syncStatus.issues > 0 -> Color(0xFFE6A23C)
+                        syncStatus.synced -> Color(0xFF34B27B)
+                        else -> c.ink3
+                    }
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(
+                            account.email,
+                            color = c.ink,
+                            fontSize = if (wide) 14.5.sp else 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            modifier = Modifier.padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(statusColor))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                syncStatus.label.ifBlank { "等待同步" },
+                                color = c.ink2,
+                                fontSize = if (wide) 12.sp else 11.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                        Text(
+                            "上次同步：${SyncTime.relative(syncStatus.lastSyncedAt)}",
+                            color = c.ink3,
+                            fontSize = if (wide) 11.5.sp else 11.sp,
+                            modifier = Modifier.padding(top = 3.dp, start = 11.dp),
+                        )
+                        val issueCount = maxOf(syncStatus.issues, syncIssues.size)
+                        if (issueCount > 0) {
+                            Spacer(Modifier.height(9.dp))
                             Row(
-                                modifier = Modifier.padding(top = 3.dp),
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(if (c.dark) c.insetDeep else Color(0xFFFFF3E0))
+                                    .hapticClick(onClick = onOpenSyncIssues)
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(
-                                    Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            when {
-                                                syncStatus.syncing -> c.ink2
-                                                syncStatus.offline || syncStatus.pending > 0 -> Color(0xFFE6A23C)
-                                                syncStatus.failed -> Color(0xFFE6A23C)
-                                                syncStatus.issues > 0 -> Color(0xFFE6A23C)
-                                                syncStatus.synced -> Color(0xFF34B27B)
-                                                else -> c.ink3
-                                            },
-                                        ),
+                                Icon(
+                                    Icons.Rounded.Warning,
+                                    contentDescription = null,
+                                    tint = Color(0xFFB25E09),
+                                    modifier = Modifier.size(15.dp),
                                 )
-                                Spacer(Modifier.width(5.dp))
+                                Spacer(Modifier.width(6.dp))
                                 Text(
-                                    syncStatus.label.ifBlank { "等待同步" },
-                                    color = c.ink2,
+                                    "云端有 $issueCount 条异常，本地数据已保留 · 点这里处理 ›",
+                                    color = if (c.dark) Color(0xFFFFC46B) else Color(0xFF8A4B06),
                                     fontSize = 11.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    lineHeight = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "上次同步：${SyncTime.relative(syncStatus.lastSyncedAt)}",
-                        color = c.ink3,
-                        fontSize = 11.5.sp,
-                    )
-                    val issueCount = maxOf(syncStatus.issues, syncIssues.size)
-                    if (issueCount > 0) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(11.dp))
                         Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(if (c.dark) c.insetDeep else Color(0xFFFFF3E0))
-                                .hapticClick(onClick = onOpenSyncIssues)
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(
-                                Icons.Rounded.Warning,
-                                contentDescription = null,
-                                tint = Color(0xFFB25E09),
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                "云端有 $issueCount 条异常，本地数据已保留 · 点这里处理 ›",
-                                color = if (c.dark) Color(0xFFFFC46B) else Color(0xFF8A4B06),
-                                fontSize = 11.5.sp,
-                                lineHeight = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
+                            AccountPillAction(
+                                icon = Icons.Rounded.Lock,
+                                label = "修改密码",
                                 modifier = Modifier.weight(1f),
+                                onClick = onChangePassword,
+                            )
+                            AccountPillAction(
+                                icon = Icons.Rounded.Logout,
+                                label = "退出登录",
+                                modifier = Modifier.weight(1f),
+                                onClick = onLogout,
+                            )
+                            AccountPillAction(
+                                icon = Icons.Rounded.PersonRemove,
+                                label = "注销账号",
+                                modifier = Modifier.weight(1f),
+                                danger = true,
+                                onClick = onDeleteAccount,
                             )
                         }
                     }
                 }
-                MenuDivider()
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    AccountQuickAction(
-                        icon = Icons.Rounded.Lock,
-                        label = "修改密码",
-                        modifier = Modifier.weight(1f),
-                        onClick = onChangePassword,
-                    )
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(c.line.copy(alpha = 0.55f)))
-                    AccountQuickAction(
-                        icon = Icons.Rounded.Logout,
-                        label = "退出登录",
-                        modifier = Modifier.weight(1f),
-                        onClick = onLogout,
-                    )
-                }
-                MenuDivider()
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .hapticClick(onClick = onDeleteAccount)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.PersonRemove, contentDescription = null, tint = c.danger, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("注销账号", color = c.danger, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    Text("删除云端数据并退出", color = c.ink3, fontSize = 11.sp)
-                }
             }
-        }
-        // 免费云开发环境到期提醒：到期前 30 天内（含已到期）显示；写明需手动续费 6 个月、本地数据不受影响
+    }
+    // 免费云开发环境到期提醒：到期前 30 天内（含已到期）显示；写明需手动续费 6 个月、本地数据不受影响
+    val expiryReminderBlock: @Composable () -> Unit = {
         val expiry = remember { EnvExpiry.info() }
         if (expiry != null && expiry.remind) {
             Spacer(Modifier.height(10.dp))
@@ -693,8 +696,8 @@ fun MoreScreen(
         }
         if (!wide) {
             item(key = "profile") { profileBlock() }
-            item(key = "account") {
-                Column(Modifier.padding(horizontal = QzSpacing.Page)) { accountBlock() }
+            item(key = "expiry") {
+                Column(Modifier.padding(horizontal = QzSpacing.Page)) { expiryReminderBlock() }
             }
             item(key = "appearance") {
                 Column(Modifier.padding(horizontal = QzSpacing.Page)) {
@@ -713,7 +716,7 @@ fun MoreScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         profileBlock()
-                        accountBlock()
+                        expiryReminderBlock()
                         appearanceBlock()
                         dataToolsBlock()
                     }
@@ -832,23 +835,38 @@ fun MenuDivider() {
 }
 
 @Composable
-private fun RowScope.AccountQuickAction(
+private fun AccountPillAction(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
+    danger: Boolean = false,
     onClick: () -> Unit,
 ) {
     val c = Qz.colors
+    val bg = when {
+        danger && c.dark -> Color(0x33B3392B)
+        danger -> Color(0x24B3392B)
+        c.dark -> c.insetDeep
+        else -> Color(0x99FFFFFF)
+    }
+    val tint = if (danger) c.danger else c.ink2
     Row(
         modifier = modifier
-            .fillMaxHeight()
+            .clip(RoundedCornerShape(50))
+            .background(bg)
             .hapticClick(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 13.dp),
+            .padding(horizontal = 4.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = c.ink2, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            label,
+            color = if (danger) c.danger else c.ink,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
 }
