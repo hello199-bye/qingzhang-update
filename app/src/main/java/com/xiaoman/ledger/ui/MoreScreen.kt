@@ -141,7 +141,7 @@ fun MoreScreen(
                     )
                     .padding(
                         horizontal = if (wide) 20.dp else 18.dp,
-                        vertical = if (wide) 18.dp else 18.dp,
+                        vertical = 16.dp,
                     ),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -177,9 +177,9 @@ fun MoreScreen(
                         Text("编辑", color = c.limeInk, fontSize = if (wide) 12.5.sp else 11.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                Spacer(Modifier.height(if (wide) 14.dp else 12.dp))
+                Spacer(Modifier.height(if (wide) 12.dp else 10.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink.copy(alpha = 0.08f)))
-                Spacer(Modifier.height(if (wide) 14.dp else 12.dp))
+                Spacer(Modifier.height(if (wide) 12.dp else 10.dp))
                 Row(Modifier.fillMaxWidth()) {
                     ProfileStat(
                         "${data.transactions.size}",
@@ -197,30 +197,31 @@ fun MoreScreen(
                         Modifier.weight(1f).hapticClick { onOpenProfileStats(ProfileStatKind.Net) },
                     )
                 }
-                Spacer(Modifier.height(if (wide) 14.dp else 12.dp))
+                Spacer(Modifier.height(if (wide) 12.dp else 10.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink.copy(alpha = 0.08f)))
-                Spacer(Modifier.height(if (wide) 13.dp else 11.dp))
+                Spacer(Modifier.height(if (wide) 11.dp else 9.dp))
                 // 账号区合并进资料卡：未登录时是登录入口；已登录时显示邮箱、同步状态、上次同步时间与账号操作
                 if (account == null) {
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
+                            .background(if (c.dark) c.insetDeep else Color(0x80FFFFFF))
                             .hapticClick(onClick = onOpenAccount)
-                            .padding(vertical = 2.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             Modifier
                                 .size(if (wide) 38.dp else 34.dp)
                                 .clip(CircleShape)
-                                .background(if (c.dark) c.insetDeep else Color(0xFF1D1E1B)),
+                                .background(c.lime),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 Icons.Rounded.PersonAdd,
                                 contentDescription = null,
-                                tint = QzFixed.Lime,
+                                tint = c.limeInk,
                                 modifier = Modifier.size(if (wide) 19.dp else 17.dp),
                             )
                         }
@@ -269,20 +270,23 @@ fun MoreScreen(
                         ) {
                             Box(Modifier.size(6.dp).clip(CircleShape).background(statusColor))
                             Spacer(Modifier.width(5.dp))
+                            val statusLabel = syncStatus.label.ifBlank { "等待同步" }
+                            val lastSync = SyncTime.relative(syncStatus.lastSyncedAt)
                             Text(
-                                syncStatus.label.ifBlank { "等待同步" },
+                                buildString {
+                                    append(statusLabel)
+                                    if (lastSync != "尚未同步") {
+                                        append("  ·  ")
+                                        append(if (statusLabel == "已同步") lastSync else "上次同步 $lastSync")
+                                    }
+                                },
                                 color = c.ink2,
                                 fontSize = if (wide) 12.sp else 11.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
                         }
-                        Text(
-                            "上次同步：${SyncTime.relative(syncStatus.lastSyncedAt)}",
-                            color = c.ink3,
-                            fontSize = if (wide) 11.5.sp else 11.sp,
-                            modifier = Modifier.padding(top = 3.dp, start = 11.dp),
-                        )
                         val issueCount = maxOf(syncStatus.issues, syncIssues.size)
                         if (issueCount > 0) {
                             Spacer(Modifier.height(9.dp))
@@ -312,10 +316,11 @@ fun MoreScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(11.dp))
+                        Spacer(Modifier.height(10.dp))
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AccountPillAction(
                                 icon = Icons.Rounded.Lock,
@@ -329,11 +334,9 @@ fun MoreScreen(
                                 modifier = Modifier.weight(1f),
                                 onClick = onLogout,
                             )
-                            AccountPillAction(
+                            AccountDangerAction(
                                 icon = Icons.Rounded.PersonRemove,
                                 label = "注销账号",
-                                modifier = Modifier.weight(1f),
-                                danger = true,
                                 onClick = onDeleteAccount,
                             )
                         }
@@ -839,33 +842,53 @@ private fun AccountPillAction(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
-    danger: Boolean = false,
     onClick: () -> Unit,
 ) {
     val c = Qz.colors
-    val bg = when {
-        danger && c.dark -> Color(0x33B3392B)
-        danger -> Color(0x24B3392B)
-        c.dark -> c.insetDeep
-        else -> Color(0x99FFFFFF)
-    }
-    val tint = if (danger) c.danger else c.ink2
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(bg)
+            .background(if (c.dark) c.insetDeep else Color(0x99FFFFFF))
             .hapticClick(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+        Icon(icon, contentDescription = null, tint = c.ink2, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(4.dp))
         Text(
             label,
-            color = if (danger) c.danger else c.ink,
+            color = c.ink,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun AccountDangerAction(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val c = Qz.colors
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .hapticClick(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = c.danger, modifier = Modifier.size(13.dp))
+        Spacer(Modifier.width(3.dp))
+        Text(
+            label,
+            color = c.danger,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
         )
     }
