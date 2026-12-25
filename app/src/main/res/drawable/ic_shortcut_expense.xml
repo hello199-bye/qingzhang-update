@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 快捷方式「记一笔」：浅荧光圆底 + 炭黑加号（与「今日支出」同一圆形几何，视觉大小一致） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#DDFF72"
+        android:pathData="M24,1a23,23 0 1,0 0,46a23,23 0 1,0 0,-46z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1D1E1B"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:pathData="M24,14V34M14,24H34" />
+</vector>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.QingZhang" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/appBackground</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <!-- API 29+ 才有的属性，低版本系统会忽略未知属性 -->
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
+    </style>
+    <!-- Android 12+ 系统启动画面：图标轻微缩放淡入后平滑过渡到首页，不白屏闪烁 -->
+    <style name="Theme.QingZhang.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/appBackground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="windowSplashScreenAnimationDuration">180</item>
+        <item name="postSplashScreenTheme">@style/Theme.QingZhang</item>
+    </style>
+</resources>

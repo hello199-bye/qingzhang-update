@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8" /><title>迁移旧账本</title></head>
+<body style="margin:0;background:#f1f2ef;color:#20211f;font-family:sans-serif">
+<script>
+(function () {
+  var finished = false
+  function finish() {
+    if (finished) return
+    finished = true
+    try { window.QZNative && window.QZNative.onDone() } catch (e) {}
+  }
+  function report(value) {
+    if (finished) return
+    try { window.QZNative && window.QZNative.onResult(value == null ? null : String(value)) } catch (e) {}
+    finish()
+  }
+  var timer = setTimeout(function () { report(null) }, 1800)
+  function fallback() {
+    var value = null
+    try { value = localStorage.getItem('xiaoman-ledger:data') } catch (e) {}
+    if (value == null) { clearTimeout(timer); report(null) } else { clearTimeout(timer); report(value) }
+  }
+  try {
+    var req = indexedDB.open('xiaoman-ledger')
+    req.onerror = fallback
+    req.onblocked = fallback
+    req.onupgradeneeded = function () { /* 旧库里没有账本 */ }
+    req.onsuccess = function () {
+      var db = req.result
+      try {
+        if (!db.objectStoreNames.contains('kv')) { db.close(); fallback(); return }
+        var tx = db.transaction('kv', 'readonly')
+        var get = tx.objectStore('kv').get('ledger')
+        get.onsuccess = function () {
+          var value = get.result
+          db.close()
+          clearTimeout(timer)
+          report(typeof value === 'string' ? value : null)
+        }
+        get.onerror = function () { db.close(); fallback() }
+      } catch (e) {
+        try { db.close() } catch (_) {}
+        fallback()
+      }
+    }
+  } catch (e) {
+    fallback()
+  }
+})()
+</script>
+</body>
+</html>

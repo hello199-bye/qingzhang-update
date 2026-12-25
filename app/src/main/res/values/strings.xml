@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">青账</string>
+    <string name="shortcut_new_expense_short">记一笔</string>
+    <string name="shortcut_new_expense_long">记一笔支出</string>
+    <string name="shortcut_today_short">今日支出</string>
+    <string name="shortcut_today_long">查看今日支出</string>
+    <string name="shortcut_disabled">快捷方式暂不可用</string>
+</resources>

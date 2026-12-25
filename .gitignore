@@ -1,0 +1,21 @@
+build/
+app/build/
+.gradle/
+.kotlin/
+local.properties
+*.iml
+.idea/
+
+# 本机测试与验收数据（含临时邮箱、登录令牌、截图，不上传）
+.workbuddy/
+# 已打包的 APK 走 Release 上传，不进源码
+dist-apk/
+*.apk
+*.aab
+# 含本机 GitHub 令牌的发版脚本，禁止入库
+发版.ps1
+# 签名文件
+*.jks
+*.keystore
+*.p12
+key.properties

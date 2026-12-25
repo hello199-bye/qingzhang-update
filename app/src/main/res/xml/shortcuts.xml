@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_expense"
+        android:enabled="true"
+        android:exported="true"
+        android:icon="@drawable/ic_shortcut_expense"
+        android:shortcutShortLabel="@string/shortcut_new_expense_short"
+        android:shortcutLongLabel="@string/shortcut_new_expense_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled">
+        <intent
+            android:action="com.xiaoman.ledger.action.NEW_EXPENSE"
+            android:targetPackage="com.xiaoman.ledger"
+            android:targetClass="com.xiaoman.ledger.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="today_brief"
+        android:enabled="true"
+        android:exported="true"
+        android:icon="@drawable/ic_shortcut_today"
+        android:shortcutShortLabel="@string/shortcut_today_short"
+        android:shortcutLongLabel="@string/shortcut_today_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled">
+        <intent
+            android:action="com.xiaoman.ledger.action.TODAY_BRIEF"
+            android:targetPackage="com.xiaoman.ledger"
+            android:targetClass="com.xiaoman.ledger.MainActivity" />
+    </shortcut>
+</shortcuts>
