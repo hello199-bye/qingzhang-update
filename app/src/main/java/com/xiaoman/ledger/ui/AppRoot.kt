@@ -965,6 +965,10 @@ fun AppRoot(
                     QzOverlay.ProfileEdit -> ProfileEditDialog(
                         currentName = profileName,
                         currentAvatar = profileAvatar,
+                        email = (authState as? AuthState.SignedIn)?.user?.email,
+                        syncStatus = syncStatus,
+                        syncIssues = syncIssues,
+                        onOpenSyncIssues = { overlay = QzOverlay.Page(QzPage.SyncIssues) },
                         onDismiss = { overlay = null },
                         onSave = { name, avatar ->
                             vm.setProfileName(name)

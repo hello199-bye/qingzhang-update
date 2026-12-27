@@ -32,6 +32,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -54,10 +57,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.xiaoman.ledger.data.SyncIssue
+import com.xiaoman.ledger.data.SyncStatus
+import com.xiaoman.ledger.data.SyncTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -280,11 +287,15 @@ fun AvatarCropDialog(
     }
 }
 
-/** 编辑资料：头像（上传 / 裁剪 / 恢复默认）+ 昵称；均只保存在本机 */
+/** 编辑资料：头像（上传 / 裁剪 / 恢复默认）+ 名字 + 签名 + 邮箱与同步状态（只读） */
 @Composable
 fun ProfileEditDialog(
     currentName: String,
     currentAvatar: String,
+    email: String? = null,
+    syncStatus: SyncStatus = SyncStatus(),
+    syncIssues: List<SyncIssue> = emptyList(),
+    onOpenSyncIssues: () -> Unit = {},
     onDismiss: () -> Unit,
     onSave: (String, String?) -> Unit,
 ) {
@@ -296,6 +307,14 @@ fun ProfileEditDialog(
     var avatar by remember { mutableStateOf(currentAvatar) }
     var cropSource by remember { mutableStateOf<Bitmap?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val statusColor = when {
+        syncStatus.syncing -> c.ink2
+        syncStatus.offline || syncStatus.pending > 0 -> Color(0xFFE6A23C)
+        syncStatus.failed -> Color(0xFFE6A23C)
+        syncStatus.issues > 0 -> Color(0xFFE6A23C)
+        syncStatus.synced -> Color(0xFF34B27B)
+        else -> c.ink3
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -314,7 +333,7 @@ fun ProfileEditDialog(
         confirmEnabled = name.trim().isNotEmpty() && !busy,
         onConfirm = { onSave(name.trim().take(12), avatar.ifBlank { null }) },
     ) {
-        Text("头像与名称只保存在本机", color = c.ink3, fontSize = 12.sp)
+        Text("头像与名字只保存在本机；邮箱与同步状态来自云端账号", color = c.ink3, fontSize = 11.5.sp)
         Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(contentAlignment = Alignment.BottomEnd) {
@@ -369,6 +388,104 @@ fun ProfileEditDialog(
             placeholder = "怎么称呼你",
             modifier = Modifier.fillMaxWidth().border(1.dp, c.line, RoundedCornerShape(16.dp)),
         )
+        Spacer(Modifier.height(16.dp))
+        Text("签名", color = c.ink2, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (c.dark) c.insetDeep else Color(0x66FFFFFF))
+                .border(1.dp, c.line, RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Text("记录每一笔，心里有数。", color = c.ink, fontSize = 13.5.sp)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("云端账号", color = c.ink2, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(8.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (c.dark) c.insetDeep else Color(0x66FFFFFF))
+                .border(1.dp, c.line, RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("邮箱", color = c.ink3, fontSize = 12.sp, modifier = Modifier.width(64.dp))
+                Text(
+                    email ?: "未登录 · 账目仅保存在本机",
+                    color = if (email == null) c.ink3 else c.ink,
+                    fontSize = 13.sp,
+                    fontWeight = if (email == null) FontWeight.Normal else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.line.copy(alpha = 0.6f)))
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("同步状态", color = c.ink3, fontSize = 12.sp, modifier = Modifier.width(64.dp))
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    if (email != null) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(statusColor))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    val statusText = if (email == null) {
+                        "未登录 · 不同步"
+                    } else {
+                        val statusLabel = syncStatus.label.ifBlank { "等待同步" }
+                        val lastSync = SyncTime.relative(syncStatus.lastSyncedAt)
+                        buildString {
+                            append(statusLabel)
+                            if (lastSync != "尚未同步") {
+                                append("  ·  ")
+                                append(if (statusLabel == "已同步") lastSync else "上次同步 $lastSync")
+                            }
+                        }
+                    }
+                    Text(
+                        statusText,
+                        color = c.ink2,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            val issueCount = maxOf(syncStatus.issues, syncIssues.size)
+            if (issueCount > 0) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (c.dark) c.insetDeep else Color(0xFFFFF3E0))
+                        .hapticClick(onClick = onOpenSyncIssues)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.Warning,
+                        contentDescription = null,
+                        tint = Color(0xFFB25E09),
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "云端有 $issueCount 条异常，本地数据已保留 · 点这里处理 ›",
+                        color = if (c.dark) Color(0xFFFFC46B) else Color(0xFF8A4B06),
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
     }
 
     val source = cropSource
