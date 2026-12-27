@@ -45,8 +45,8 @@ android {
         applicationId = "com.xiaoman.ledger"
         minSdk = 24
         targetSdk = 36
-        versionCode = 318
-        versionName = "2.8.74-native"
+        versionCode = 319
+        versionName = "2.8.75-native"
         resourceConfigurations += listOf("zh", "en")
         buildConfigField("String", "UPDATE_REPO", "\"$builtInUpdateRepo\"")
         // 只放环境 ID，不放任何 SecretId / SecretKey；客户端直接用官方 HTTP API 访问
