@@ -545,8 +545,10 @@ fun SubscriptionEditorScreen(
                     BasicTextField(
                         value = amountText,
                         onValueChange = { amountText = Money.normalizeAmountText(it); error = "" },
-                        // 随输入长度收缩输入框，避免「¥」与数字之间出现大空档
-                        modifier = Modifier.width(((amountText.length * 21 + 10).coerceIn(26, 220)).dp),
+                        // 空值时为灰色占位符与光标预留宽度；有输入后随长度收缩，避免「¥」与数字之间出现大空档
+                        modifier = Modifier.width(
+                            if (amountText.isEmpty()) 96.dp else ((amountText.length * 21 + 10).coerceIn(26, 220)).dp,
+                        ),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -554,18 +556,19 @@ fun SubscriptionEditorScreen(
                             color = c.ink,
                             fontSize = 34.sp,
                             fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
+                            textAlign = if (amountText.isEmpty()) TextAlign.Start else TextAlign.Center,
                             lineHeight = 42.sp,
                         ),
                         cursorBrush = SolidColor(c.limeStrong),
                         decorationBox = { inner ->
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(contentAlignment = Alignment.CenterStart) {
                                 if (amountText.isEmpty()) {
                                     Text(
-                                        "0",
+                                        "0.00",
                                         color = c.ink3.copy(alpha = 0.45f),
                                         fontSize = 34.sp,
                                         fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(start = 4.dp),
                                     )
                                 }
                                 inner()

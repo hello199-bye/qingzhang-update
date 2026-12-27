@@ -122,6 +122,7 @@ fun StatsScreen(
     onOpenInsights: (String) -> Unit = {},
     onOpenReport: (String) -> Unit = {},
     onOpenAnnual: (Int) -> Unit = {},
+    onAdd: (String) -> Unit = {},
 ) {
     val c = Qz.colors
     val pageBg = Qz.pageBg
@@ -333,8 +334,11 @@ fun StatsScreen(
             if (breakdown.isEmpty()) {
                 EmptyHint(
                     emoji = if (flowType == "expense") "🍃" else "🌱",
+                    tintIndex = 1,
                     title = "这一时段还没有${if (flowType == "expense") "支出" else "收入"}",
                     hint = "记一笔之后，这里会显示分类构成。",
+                    actionLabel = "记一笔",
+                    onAction = { onAdd(flowType) },
                 )
             } else {
                 LabeledDonut(

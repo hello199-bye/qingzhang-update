@@ -263,6 +263,7 @@ internal fun WideFixedScrollPane(
     fixedWeight: Float = 0.85f,
     scrollWeight: Float = 1.15f,
     spacing: Dp = QzSpacing.CardGap,
+    fitHeight: Boolean = false,
     fixed: @Composable ColumnScope.() -> Unit,
     scroll: @Composable ColumnScope.() -> Unit,
 ) {
@@ -273,7 +274,7 @@ internal fun WideFixedScrollPane(
         }
     } else {
         Row(
-            modifier.fillMaxWidth().fillMaxSize(),
+            modifier.fillMaxWidth().then(if (fitHeight) Modifier else Modifier.fillMaxSize()),
             horizontalArrangement = Arrangement.spacedBy(spacing),
         ) {
             Column(Modifier.weight(fixedWeight)) { fixed() }
@@ -547,6 +548,7 @@ fun QzTextField(
     containerShape: Shape = RoundedCornerShape(QzSpacing.SmallCardRadius),
     horizontalPadding: Dp = 14.dp,
     placeholderStyle: TextStyle? = null,
+    cursorColor: Color? = null,
 ) {
     val c = Qz.colors
     BasicTextField(
@@ -556,7 +558,7 @@ fun QzTextField(
         singleLine = singleLine,
         textStyle = textStyle,
         visualTransformation = visualTransformation,
-        cursorBrush = SolidColor(c.limeStrong),
+        cursorBrush = SolidColor(cursorColor ?: c.limeStrong),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         decorationBox = { inner ->
             Row(
@@ -795,6 +797,10 @@ fun ConfirmDialog(
     )
 }
 
+/**
+ * 苹果风空状态：小号柔和系统色图标 + 居中灰字引导 + 黑色小胶囊操作按钮。
+ * 按内容自然定高，不占满屏；[icon] 可指定 Material 图标，未指定时用 [emoji] 映射的线条矢量图。
+ */
 @Composable
 fun EmptyHint(
     emoji: String,
@@ -803,12 +809,13 @@ fun EmptyHint(
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
-    lime: Boolean = true,
+    icon: ImageVector? = null,
+    tintIndex: Int = 0,
 ) {
     val c = Qz.colors
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
-    // 空状态图标极轻微的呼吸浮动（±1.5dp，随组合销毁自动停止）；关闭系统动画时保持静止
+    // 空状态图标极轻微的呼吸浮动（±1dp，随组合销毁自动停止）；关闭系统动画时保持静止
     val motion = LocalMotionEnabled.current
     val breath = if (motion) {
         val t = rememberInfiniteTransition(label = "empty-breath")
@@ -820,41 +827,64 @@ fun EmptyHint(
         )
         v
     } else 0f
+    val (iconBg, iconInk) = AppleStyle.softTint(tintIndex, c.dark)
     AnimatedVisibility(
         visible = appeared,
         modifier = modifier.fillMaxWidth(),
         enter = fadeIn(tween(QzMotion.MicroMs)) + slideInVertically(tween(QzMotion.PageMs, easing = QzMotion.EaseEmphasized)) { it / 10 },
     ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp, horizontal = 24.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             Modifier
-                .size(64.dp)
-                .graphicsLayer { translationY = kotlin.math.sin(breath * Math.PI.toFloat()) * (-1.5f).dp.toPx() }
-                .clip(RoundedCornerShape(24.dp))
-                .background(c.limeSoft),
+                .size(40.dp)
+                .graphicsLayer { translationY = kotlin.math.sin(breath * Math.PI.toFloat()) * (-1f).dp.toPx() }
+                .clip(RoundedCornerShape(12.dp))
+                .background(iconBg),
             contentAlignment = Alignment.Center,
         ) {
-            // 和分类图标同一套线条风：emojis 映射为矢量图标；未知 emoji 仍直接显示文本
-            val icon = EmptyHintIcons.iconFor(emoji)
-            if (icon != null) {
-                Icon(icon, contentDescription = null, tint = c.limeDeep, modifier = Modifier.size(28.dp))
+            val vector = icon ?: EmptyHintIcons.iconFor(emoji)
+            if (vector != null) {
+                Icon(vector, contentDescription = null, tint = iconInk, modifier = Modifier.size(20.dp))
             } else {
-                Text(emoji, fontSize = 26.sp)
+                Text(emoji, fontSize = 18.sp)
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Text(title, color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
-        Text(hint, color = c.ink3, fontSize = 13.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            title,
+            color = AppleStyle.title(c.dark),
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            hint,
+            color = AppleStyle.ink2(c.dark),
+            fontSize = 12.5.sp,
+            lineHeight = 19.sp,
+            textAlign = TextAlign.Center,
+        )
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(18.dp))
-            if (lime) {
-                LimePillButton(actionLabel, onAction, modifier = Modifier.height(46.dp).width(180.dp), height = 46.dp, fontSize = 14)
-            } else {
-                InkPillButton(actionLabel, onAction, modifier = Modifier.width(180.dp), height = 46.dp)
+            Spacer(Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 34.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(AppleStyle.pillBg(c.dark))
+                    .hapticClick(onClick = onAction)
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    actionLabel,
+                    color = AppleStyle.pillFg(c.dark),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                )
             }
         }
     }
@@ -1250,6 +1280,8 @@ fun QzPageSheet(
     // 平板居中弹层：按内容自然高度出卡（短页面底部不再留一大截空白），超过视口 86% 时封顶并滚动。
     // 手机端走底部弹层分支，不读取该值，显示不受影响。
     contentHeightDp: androidx.compose.ui.unit.Dp? = null,
+    // 高度按内容自适应（手机 / 平板均生效）：内容短时贴合内容，内容长时到达上限并在内容区内部滚动
+    fitContent: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val c = Qz.colors
@@ -1305,12 +1337,13 @@ fun QzPageSheet(
             else -> if (tabletWide) 640.dp else 440.dp
         }
         val sheetMaxWidth = if (centered) minOf(baseMaxWidth, (windowWidth - 80.dp).coerceAtLeast(360.dp)) else baseMaxWidth
+        val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
         // 平板宽弹层（如左右结构的记一笔）：高度上限 720dp，避免大屏上留出过多空白
-        val extraWideHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.86f
+        val extraWideHeight = screenHeight * 0.86f
         // 平板居中弹层的内容高度：最多占视口 86%，内容再长就在卡片内滚动
-        val sheetFitHeight = contentHeightDp?.coerceAtMost(
-            androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.86f,
-        )
+        val sheetFitHeight = contentHeightDp?.coerceAtMost(screenHeight * 0.86f)
+        // 自适应高度弹层的上限：平板居中按视口 86%，手机底部弹层按 maxHeightFraction
+        val fitMaxHeight = if (centered) (sheetFitHeight ?: (screenHeight * 0.86f)) else screenHeight * maxHeightFraction
         // 键盘弹起时整个弹层顶到键盘上方（imePadding 跟随系统 inset 动画平滑避让，不跳动）
         Box(Modifier.fillMaxSize().imePadding()) {
             AnimatedVisibility(
@@ -1362,13 +1395,17 @@ fun QzPageSheet(
                                     .fillMaxWidth()
                                     .then(
                                         when {
+                                            fitContent -> Modifier.heightIn(max = fitMaxHeight)
                                             sheetFitHeight != null -> Modifier.height(sheetFitHeight)
                                             extraWide -> Modifier.height(minOf(extraWideHeight, 720.dp))
                                             else -> Modifier.fillMaxHeight((maxHeightFraction - 0.06f).coerceIn(0.5f, 0.88f))
                                         },
                                     )
                             } else {
-                                Modifier.fillMaxWidth().fillMaxHeight(maxHeightFraction)
+                                Modifier.fillMaxWidth().then(
+                                    if (fitContent) Modifier.heightIn(max = fitMaxHeight)
+                                    else Modifier.fillMaxHeight(maxHeightFraction),
+                                )
                             },
                         )
                         .then(if (centered) Modifier.shadow(28.dp, sheetShape, clip = false, ambientColor = Color(0x14000000), spotColor = Color(0x33000000)) else Modifier)
@@ -1451,7 +1488,7 @@ fun QzPageSheet(
                             }
                         }
                     }
-                    Box(Modifier.fillMaxWidth().weight(1f)) { content() }
+                    Box(if (fitContent) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().weight(1f)) { content() }
                 }
             }
             // 成功打勾 / 失败抖动反馈：渲染在弹层窗口内，确保盖在弹层之上

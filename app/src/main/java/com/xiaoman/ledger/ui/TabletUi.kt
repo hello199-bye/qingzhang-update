@@ -428,7 +428,7 @@ private fun TabletTableRow(
         tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
         label = "table-row-bg",
     )
-    val hl = if (c.dark) c.lime else c.limeDeep
+    val hl = AppleStyle.highlight(c.dark)
     val isTransfer = tx.type == "transfer"
     val splitCount = tx.splits?.size ?: 0
     val title = when {

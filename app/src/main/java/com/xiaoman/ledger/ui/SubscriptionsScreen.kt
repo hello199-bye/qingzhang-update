@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -228,46 +229,19 @@ fun SubscriptionsScreen(
         if (data.subscriptions.isEmpty()) {
             add {
                 Column(Modifier.padding(horizontal = QzSpacing.Page)) {
-                    QzCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 22.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            listOf("🎬" to Color(0xFFD9C8FF), "🎵" to Color(0xFFF7C8E0), "☁️" to Color(0xFFB8ECF2)).forEach { (emoji, bg) ->
-                                Box(
-                                    Modifier
-                                        .padding(horizontal = 4.dp)
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(13.dp))
-                                        .background(bg),
-                                    contentAlignment = Alignment.Center,
-                                ) { Text(emoji, fontSize = 19.sp) }
-                            }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            "还没有订阅",
-                            color = c.ink,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "把视频、音乐、效率工具的会员记下来，\n续费和每月开销一目了然。",
-                            color = c.ink3,
-                            fontSize = 13.sp,
-                            lineHeight = 20.sp,
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        LimePillButton(
-                            text = "添加第一个订阅",
-                            onClick = onAdd,
-                            modifier = Modifier.align(Alignment.CenterHorizontally).width(180.dp),
+                    QzCard(
+                        color = AppleStyle.card(c.dark),
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                    ) {
+                        EmptyHint(
+                            emoji = "💳",
+                            icon = Icons.Rounded.CreditCard,
+                            tintIndex = 3,
+                            title = "还没有订阅",
+                            hint = "把视频、音乐、效率工具的会员记下来，\n续费和每月开销一目了然。",
+                            actionLabel = "添加订阅",
+                            onAction = onAdd,
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -1511,51 +1485,20 @@ private fun SubDonut(
 private fun TabletSubEmptyCard(onAdd: () -> Unit, modifier: Modifier = Modifier) {
     val c = Qz.colors
     // 空态卡按内容自然高度，不再为了与 Hero 等高而拉伸留白
-    QzCard(modifier = modifier, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp)) {
-        Column(
-            Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf("🎬" to Color(0xFFD9C8FF), "🎵" to Color(0xFFF7C8E0), "☁️" to Color(0xFFB8ECF2)).forEach { (emoji, bg) ->
-                    Box(
-                        Modifier
-                            .padding(horizontal = 4.dp)
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(bg),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(emoji, fontSize = 19.sp) }
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                "还没有订阅",
-                color = c.ink,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "把视频、音乐、效率工具的会员记下来，\n续费和每月开销一目了然。",
-                color = c.ink3,
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(16.dp))
-            LimePillButton(
-                text = "添加第一个订阅",
-                onClick = onAdd,
-                modifier = Modifier.width(180.dp),
-            )
-        }
+    QzCard(
+        modifier = modifier,
+        color = AppleStyle.card(c.dark),
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+    ) {
+        EmptyHint(
+            emoji = "💳",
+            icon = Icons.Rounded.CreditCard,
+            tintIndex = 3,
+            title = "还没有订阅",
+            hint = "把视频、音乐、效率工具的会员记下来，\n续费和每月开销一目了然。",
+            actionLabel = "添加订阅",
+            onAction = onAdd,
+        )
     }
 }

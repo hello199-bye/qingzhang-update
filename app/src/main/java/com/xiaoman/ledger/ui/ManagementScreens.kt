@@ -23,6 +23,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,9 +80,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,6 +116,7 @@ fun FormDialog(
     confirmText: String = "保存",
     confirmEnabled: Boolean = true,
     titleModifier: Modifier = Modifier,
+    blackConfirm: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     RegisterSheetBackdrop()
@@ -176,7 +181,12 @@ fun FormDialog(
                             onClick = onConfirm,
                             modifier = Modifier.width(120.dp),
                             height = 44.dp,
-                            bg = if (confirmEnabled) c.lime else c.lime.copy(alpha = 0.4f),
+                            bg = if (blackConfirm) {
+                                if (confirmEnabled) AppleStyle.pillBg(c.dark) else AppleStyle.pillBg(c.dark).copy(alpha = 0.4f)
+                            } else {
+                                if (confirmEnabled) c.lime else c.lime.copy(alpha = 0.4f)
+                            },
+                            fg = if (blackConfirm) AppleStyle.pillFg(c.dark) else c.limeInk,
                         )
                     }
                 }
@@ -1235,14 +1245,40 @@ private fun BudgetEditorDialog(
         }
         Text("预算金额（元）", color = c.ink2, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(8.dp))
-        QzTextField(
+        // 金额输入框：灰色占位符 0.00 与光标留出正常间距，避免光标压在 0 上；金额须大于 0 才能保存
+        BasicTextField(
             value = amountText,
             onValueChange = { amountText = Money.normalizeAmountText(it) },
-            placeholder = "0.00",
-            keyboardType = KeyboardType.Decimal,
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.ink),
-            modifier = Modifier.fillMaxWidth().border(1.dp, c.line, RoundedCornerShape(16.dp)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(QzSpacing.fieldHeight)
+                .clip(RoundedCornerShape(16.dp))
+                .background(c.inset)
+                .border(1.dp, c.line, RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            textStyle = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.ink),
+            cursorBrush = SolidColor(c.limeStrong),
+            decorationBox = { inner ->
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                    if (amountText.isEmpty()) {
+                        Text(
+                            "0.00",
+                            color = c.ink3,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                    inner()
+                }
+            },
         )
+        if (amountText.isNotEmpty() && cents <= 0L) {
+            Spacer(Modifier.height(6.dp))
+            Text("请输入大于 0 的金额", color = c.danger, fontSize = 12.sp)
+        }
         if (currentAmount > 0 && target != "new") {
             Spacer(Modifier.height(6.dp))
             TextButton(onClick = { onSave(target, 0L) }, contentPadding = PaddingValues(0.dp)) {

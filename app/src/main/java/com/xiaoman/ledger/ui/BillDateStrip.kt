@@ -171,6 +171,15 @@ fun SubscriptionBillStrip(
 
     var outgoing by remember { mutableStateOf<DueBill?>(null) }
     var swapToken by remember { mutableIntStateOf(0) }
+    // 同一天有多笔时，点日历格子先选中当天，再展开当天全部订阅
+    var pendingOpenDay by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(selected, pendingOpenDay) {
+        val target = pendingOpenDay
+        if (target != null && selected == target) {
+            onOpenDay(target)
+            pendingOpenDay = null
+        }
+    }
     val prev = remember { BillSwapPrev(selected, open, currentBill) }
     if (prev.iso != selected) {
         if (prev.open && open && prev.bill != null) {
@@ -346,7 +355,10 @@ fun SubscriptionBillStrip(
                                 BillDayButton(
                                     day = day,
                                     selected = day.iso == selected,
-                                    onClick = { onSelect(day.iso) },
+                                    onClick = {
+                                        onSelect(day.iso)
+                                        if (day.bills.size > 1) pendingOpenDay = day.iso
+                                    },
                                     pillW = pillW,
                                     pillH = pillH,
                                     numVal = numVal,
@@ -507,44 +519,80 @@ private fun BillDayButton(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        Canvas(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = pillH * 0.088f)
-                .size(circleD),
-        ) {
-            if (dotBg.alpha > 0.01f) {
-                drawCircle(dotBg)
-            }
-            if (dotBorder.alpha > 0.01f) {
-                // 虚线圆环：细描边 + 细密短划线（实测环宽约直径 5.7%，划/隙约各 12%）
-                val stroke = size.minDimension * 0.057f
-                val dashPx = size.minDimension * 0.118f
-                drawCircle(
-                    color = dotBorder,
-                    radius = (size.minDimension - stroke) / 2f,
-                    style = Stroke(
-                        width = stroke,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, dashPx)),
-                    ),
-                )
-            }
-            if (hasBills && firstBill != null && appIcon == null) {
-                drawBillGlyph(firstBill.glyph, glyphColor, (circleD * 0.60f).toPx())
-            }
-        }
-        val icon = appIcon
-        if (hasBills && icon != null) {
-            Image(
-                bitmap = icon,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
+        val billCount = day.bills.size
+        if (billCount <= 1) {
+            Canvas(
+                Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = pillH * 0.088f)
-                    .size(circleD)
-                    .clip(RoundedCornerShape(50)),
-            )
+                    .size(circleD),
+            ) {
+                if (dotBg.alpha > 0.01f) {
+                    drawCircle(dotBg)
+                }
+                if (dotBorder.alpha > 0.01f) {
+                    // 虚线圆环：细描边 + 细密短划线（实测环宽约直径 5.7%，划/隙约各 12%）
+                    val stroke = size.minDimension * 0.057f
+                    val dashPx = size.minDimension * 0.118f
+                    drawCircle(
+                        color = dotBorder,
+                        radius = (size.minDimension - stroke) / 2f,
+                        style = Stroke(
+                            width = stroke,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, dashPx)),
+                        ),
+                    )
+                }
+                if (hasBills && firstBill != null && appIcon == null) {
+                    drawBillGlyph(firstBill.glyph, glyphColor, (circleD * 0.60f).toPx())
+                }
+            }
+            val icon = appIcon
+            if (hasBills && icon != null) {
+                Image(
+                    bitmap = icon,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = pillH * 0.088f)
+                        .size(circleD)
+                        .clip(RoundedCornerShape(50)),
+                )
+            }
+        } else {
+            // 同一天多笔订阅：格子放得下就列出两个图标，放不下显示第一个加「+N」
+            val showTwo = billCount == 2 || (pillW >= 42.dp && billCount == 3)
+            val shownCount = if (showTwo) 2 else 1
+            val miniD = if (showTwo) 11.dp else 12.dp
+            val extra = billCount - shownCount
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = pillH * 0.088f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                day.bills.take(shownCount).forEach { bill ->
+                    val billTone = parseHexColor(bill.tone, c.lime)
+                    val billInk = parseHexColor(readableInkHex(bill.tone), Color.White)
+                    Canvas(Modifier.size(miniD)) {
+                        drawCircle(billTone, radius = size.minDimension / 2f)
+                        drawBillGlyph(bill.glyph, billInk, size.minDimension * 0.62f)
+                    }
+                }
+                if (extra > 0) {
+                    Text(
+                        "+$extra",
+                        color = if (selected) selInk else if (c.dark) c.ink3 else CalSub,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 11.sp,
+                        maxLines = 1,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                    )
+                }
+            }
         }
     }
 }

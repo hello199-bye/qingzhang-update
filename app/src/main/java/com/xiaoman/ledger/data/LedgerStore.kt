@@ -416,6 +416,24 @@ class AppPrefs(context: Context) {
         }
         set(value) = sp.edit().putString("ai_config", json.encodeToString(AiConfig.serializer(), value)).apply()
 
+    /** 最近搜索（最多 5 条，新记录置顶去重），仅属于搜索功能自身的本机历史 */
+    var recentSearches: List<String>
+        get() = try {
+            val raw = sp.getString("recent_searches", null)
+            if (raw.isNullOrBlank()) emptyList()
+            else json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(String.serializer()), raw)
+                .map { it.trim() }.filter { it.isNotBlank() }.distinct().take(5)
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        set(value) {
+            val cleaned = value.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(5)
+            sp.edit().putString(
+                "recent_searches",
+                json.encodeToString(kotlinx.serialization.builtins.ListSerializer(String.serializer()), cleaned),
+            ).apply()
+        }
+
     var aiAnalyses: Map<String, AiAnalysis>
         get() = try {
             val raw = sp.getString("ai_analyses", null)

@@ -72,7 +72,7 @@ fun RecurringScreen(
     val accounts = remember(data.accounts) { data.accounts.associateBy { it.id } }
 
     Column(
-        if (inSheet) Modifier.fillMaxSize().navigationBarsPadding()
+        if (inSheet) Modifier.fillMaxWidth().navigationBarsPadding()
         else Modifier.fillMaxSize().qzAmbient().statusBarsPadding().navigationBarsPadding(),
     ) {
         val addButton: @Composable () -> Unit = {
@@ -82,8 +82,8 @@ fun RecurringScreen(
                 onClick = { creating = true },
                 size = 40.dp,
                 iconSize = 22.dp,
-                bg = c.lime,
-                tint = c.limeInk,
+                bg = AppleStyle.pillBg(c.dark),
+                tint = AppleStyle.pillFg(c.dark),
             )
         }
         if (inSheet) {
@@ -97,9 +97,12 @@ fun RecurringScreen(
             BackHeader("定期账单", onBack, trailing = { addButton() })
         }
         WideFixedScrollPane(
-            modifier = Modifier.weight(1f).padding(horizontal = QzSpacing.pageHorizontal),
+            modifier = Modifier
+                .then(if (inSheet) Modifier.weight(1f, fill = false) else Modifier.weight(1f))
+                .padding(horizontal = QzSpacing.pageHorizontal),
             fixedWeight = 0.72f,
             scrollWeight = 1.28f,
+            fitHeight = inSheet,
             fixed = {
                 Text(
                     "到期的定期账单会自动生成流水，可在下方暂停或修改；订阅开启自动记账后也会在这里生成一条规则。",

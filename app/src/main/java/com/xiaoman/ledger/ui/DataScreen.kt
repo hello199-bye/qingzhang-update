@@ -575,103 +575,117 @@ private fun BillImportPreviewDialog(
         onDismiss = onDismiss,
         confirmText = "确认导入 ${build.transactions.size} 笔",
         confirmEnabled = build.transactions.isNotEmpty(),
+        blackConfirm = true,
         onConfirm = { onApply(build) },
     ) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+        // 内容交给 FormDialog 统一滚动：不再嵌套 scroll，避免 FlowRow 高度测量异常导致文字与胶囊叠放
+        Column(Modifier.fillMaxWidth()) {
             // 来源概览（错峰淡入上浮）
             StaggerItem(0) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                    .background(c.inset)
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(38.dp).clip(CircleShape)
-                        .background(if (parsed.source == "wechat") Color(0xFF07C160) else Color(0xFF1677FF)),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        .background(c.inset)
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(if (parsed.source == "wechat") "微" else "支", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape)
+                            .background(if (parsed.source == "wechat") Color(0xFF07C160) else Color(0xFF1677FF)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(if (parsed.source == "wechat") "微" else "支", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("识别为${sourceLabel}账单", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        val range = "${parsed.dateFrom ?: "—"} ~ ${parsed.dateTo ?: "—"}"
+                        val methods = if (parsed.paymentMethods.isNotEmpty()) " · ${parsed.paymentMethods.take(2).joinToString("/")}" else ""
+                        Text(range + methods, color = c.ink3, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
                 }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("识别为${sourceLabel}账单", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    val range = "${parsed.dateFrom ?: "—"} ~ ${parsed.dateTo ?: "—"}"
-                    val methods = if (parsed.paymentMethods.isNotEmpty()) " · ${parsed.paymentMethods.take(2).joinToString("/")}" else ""
-                    Text(range + methods, color = c.ink3, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                }
-            }
             }
             Spacer(Modifier.height(10.dp))
 
             // 四格统计：数字变化平滑滚动（切换账户重建时合并/跳过数量过渡）
             StaggerItem(1) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BillStatTile("账单行", parsed.totalRows, Modifier.weight(1f))
-                BillStatTile("可导入", build.transactions.size, Modifier.weight(1f))
-                BillStatTile("重复", build.duplicates, Modifier.weight(1f))
-                BillStatTile("跳过", build.skipped, Modifier.weight(1f))
-            }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BillStatTile("账单行", parsed.totalRows, Modifier.weight(1f))
+                    BillStatTile("可导入", build.transactions.size, Modifier.weight(1f))
+                    BillStatTile("重复", build.duplicates, Modifier.weight(1f))
+                    BillStatTile("跳过", build.skipped, Modifier.weight(1f))
+                }
             }
             Spacer(Modifier.height(12.dp))
 
-            // 记入账户选择
+            // 记入账户选择：说明文字单独成行放在胶囊上方，胶囊按可用宽度自动换行
             StaggerItem(2) {
-            Text("记入账户", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(3.dp))
-            Text(
-                if (parsed.source == "wechat") "零钱、银行卡等支付方式统一记入此账户" else "余额、花呗等支付方式统一记入此账户",
-                color = c.ink3, fontSize = 11.sp,
-            )
-            Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                data.accounts.forEach { account ->
-                    SelectChip(
-                        text = account.name,
-                        selected = accountChoice == account.id,
-                        onClick = { accountChoice = account.id },
+                Column(Modifier.fillMaxWidth()) {
+                    Text("记入账户", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        if (parsed.source == "wechat") "零钱、银行卡等支付方式统一记入此账户" else "余额、花呗等支付方式统一记入此账户",
+                        color = c.ink3, fontSize = 11.sp, lineHeight = 16.sp,
                     )
-                }
-                if (offerNew) {
-                    SelectChip(
-                        text = "新建「$defaultAccountName」账户",
-                        selected = accountChoice == "new",
-                        onClick = { accountChoice = "new" },
-                    )
-                }
-            }
-            }
-            Spacer(Modifier.height(12.dp))
-
-            // 自动分类结果
-            StaggerItem(3) {
-            Text("自动分类", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(3.dp))
-            Text("${preview.rules.size} 条关键词规则 · 导入前可调整", color = c.ink3, fontSize = 11.sp)
-            Spacer(Modifier.height(8.dp))
-            if (build.categoryCounts.isNotEmpty()) {
-                val allCategories = data.categories + build.newCategories
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    build.categoryCounts.forEach { (name, count) ->
-                        val category = allCategories.find { it.name == name }
-                        val dot = parseHexColor(category?.color ?: "#94A3B8", c.limeStrong)
-                        Row(
-                            Modifier.clip(RoundedCornerShape(50))
-                                .background(c.inset)
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.size(7.dp).clip(CircleShape).background(if (c.dark) adaptiveSliceColor(category?.color ?: "#94A3B8", true, c.limeStrong) else dot))
-                            Spacer(Modifier.width(5.dp))
-                            Text(name, color = c.ink, fontSize = 11.5.sp)
-                            Spacer(Modifier.width(5.dp))
-                            Text("$count", color = c.ink, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        data.accounts.forEach { account ->
+                            SelectChip(
+                                text = account.name,
+                                selected = accountChoice == account.id,
+                                onClick = { accountChoice = account.id },
+                            )
+                        }
+                        if (offerNew) {
+                            SelectChip(
+                                text = "新建「$defaultAccountName」账户",
+                                selected = accountChoice == "new",
+                                onClick = { accountChoice = "new" },
+                            )
                         }
                     }
                 }
-            } else {
-                Text("没有可导入的分类结果", color = c.ink3, fontSize = 12.sp)
             }
+            Spacer(Modifier.height(12.dp))
+
+            // 自动分类结果：标题说明独立成行，分类标签完整显示、自动换行
+            StaggerItem(3) {
+                Column(Modifier.fillMaxWidth()) {
+                    Text("自动分类", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(3.dp))
+                    Text("${preview.rules.size} 条关键词规则 · 导入前可调整", color = c.ink3, fontSize = 11.sp, lineHeight = 16.sp)
+                    Spacer(Modifier.height(8.dp))
+                    if (build.categoryCounts.isNotEmpty()) {
+                        val allCategories = data.categories + build.newCategories
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            build.categoryCounts.forEach { (name, count) ->
+                                val category = allCategories.find { it.name == name }
+                                val dot = parseHexColor(category?.color ?: "#94A3B8", c.limeStrong)
+                                Row(
+                                    Modifier.clip(RoundedCornerShape(50))
+                                        .background(c.inset)
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (c.dark) adaptiveSliceColor(category?.color ?: "#94A3B8", true, c.limeStrong) else dot))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(name, color = c.ink, fontSize = 11.5.sp)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("$count", color = c.ink, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    } else {
+                        Text("没有可导入的分类结果", color = c.ink3, fontSize = 12.sp)
+                    }
+                }
             }
             // 重复项标记：出现时缩放淡入，切换账户导致重复数归零时平滑收起
             AnimatedVisibility(
@@ -679,7 +693,7 @@ private fun BillImportPreviewDialog(
                 enter = fadeIn(tween(200)) + scaleIn(QzMotion.SpringFollow, initialScale = 0.92f) + slideInVertically(tween(240, easing = QzMotion.EaseEmphasized)) { it / 3 },
                 exit = fadeOut(tween(150)) + slideOutVertically(tween(180, easing = QzMotion.EaseStandard)) { it / 3 },
             ) {
-                Column {
+                Column(Modifier.fillMaxWidth()) {
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(

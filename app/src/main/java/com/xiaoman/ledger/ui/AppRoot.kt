@@ -180,6 +180,20 @@ fun AppRoot(
         var logoutConfirm by remember { mutableStateOf(false) }
         var changePasswordDialog by remember { mutableStateOf(false) }
         var deleteAccountDialog by remember { mutableStateOf(false) }
+        // 最近搜索（仅搜索功能本机历史，最多 5 条）
+        var recentSearches by remember { mutableStateOf(vm.prefs.recentSearches) }
+        fun recordRecentSearch(term: String) {
+            val clean = term.trim()
+            if (clean.isEmpty()) return
+            val next = (listOf(clean) + recentSearches.filter { it != clean }).take(5)
+            if (next == recentSearches) return
+            recentSearches = next
+            vm.prefs.recentSearches = next
+        }
+        fun clearRecentSearches() {
+            recentSearches = emptyList()
+            vm.prefs.recentSearches = emptyList()
+        }
 
         // 已登录但刷新令牌时断网 / 云端暂时不可用：明确告诉用户可以继续离线记账
         LaunchedEffect(cloudNotice) {
@@ -471,6 +485,9 @@ fun AppRoot(
                             rootHaptic(QzHaptic.Heavy)
                         },
                         onOpenBudget = { overlay = QzOverlay.Page(QzPage.Budgets) },
+                        recentSearches = recentSearches,
+                        onRecordSearch = ::recordRecentSearch,
+                        onClearRecentSearches = ::clearRecentSearches,
                         modifier = Modifier.fillMaxSize().statusBarsPadding(),
                     )
                     QzTab.Stats -> Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
@@ -488,6 +505,7 @@ fun AppRoot(
                                 annualYear = y
                                 overlay = QzOverlay.Page(QzPage.Annual)
                             },
+                            onAdd = { preset -> sharedHero.clear(); overlay = QzOverlay.TxEditor(null, preset) },
                         )
                     }
                     QzTab.Subs -> Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
@@ -862,7 +880,7 @@ fun AppRoot(
                         QzPage.Recurring -> QzPageSheet(
                             onDismiss = { overlay = null },
                             maxHeightFraction = 0.9f,
-                            contentHeightDp = if (wide) 156.dp + 130.dp * data.recurring.size else 384.dp + 118.dp * data.recurring.size,
+                            fitContent = true,
                             visible = sheetVisible,
                         ) {
                             RecurringScreen(

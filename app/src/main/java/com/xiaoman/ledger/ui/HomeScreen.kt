@@ -157,6 +157,9 @@ fun HomeScreen(
     onEdit: (Transaction) -> Unit,
     onDelete: (Transaction) -> Unit = {},
     onOpenBudget: () -> Unit,
+    recentSearches: List<String> = emptyList(),
+    onRecordSearch: (String) -> Unit = {},
+    onClearRecentSearches: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val wide = LocalWideLayout.current
@@ -213,19 +216,17 @@ fun HomeScreen(
     val budget = remember(data.transactions, data.budgets, data.categories, data.adjustments, month) {
         LedgerMath.budgetOverview(data, month)
     }
-    // 关键词防抖：打字停 150ms 才真正重算过滤，清空则立即生效
-    var debouncedKeyword by remember { mutableStateOf("") }
+    // 实时搜索：每敲一个字立即出结果，不等点确认；稳定的关键词记入最近搜索（最多 5 条）
+    val debouncedKeyword = filter.keyword
+    val keywordActive = debouncedKeyword.isNotBlank()
     LaunchedEffect(filter.keyword) {
-        if (filter.keyword.isBlank()) {
-            debouncedKeyword = filter.keyword
-        } else {
-            delay(150)
-            debouncedKeyword = filter.keyword
-        }
+        val stable = filter.keyword.trim()
+        if (stable.isEmpty()) return@LaunchedEffect
+        delay(600)
+        onRecordSearch(stable)
     }
     // 搜索串按流水 id 缓存：账本不变就一直是同一份，输入关键词时不再逐笔重拼字符串；
     // 只在关键词非空时才构建，平时的记账 / 删除不再为整本账重算一遍搜索串
-    val keywordActive = debouncedKeyword.isNotBlank()
     val haystacks = remember(data.transactions, data.categories, data.accounts, keywordActive) {
         if (keywordActive) LedgerMath.buildHaystacks(data) else null
     }
@@ -243,6 +244,9 @@ fun HomeScreen(
         }
     }
     val groups = remember(filtered, data.adjustments) { LedgerMath.groupByDay(filtered, data.adjustments) }
+    val searchSections = remember(keywordActive, filtered, debouncedKeyword, categoriesById, accountsById) {
+        if (keywordActive) groupSearchResults(filtered, debouncedKeyword, categoriesById, accountsById) else emptyList()
+    }
     // 日历只关心所选月份；跨月搜索时日历仍然只看当月
     val calendarGroups = remember(groups, month, searchAllMonths) {
         if (searchAllMonths) groups.filter { it.date.startsWith(month) } else groups
@@ -367,6 +371,8 @@ fun HomeScreen(
                         SelectChip(
                             text = label,
                             selected = filter.type == id,
+                            selectedBg = AppleStyle.pillBg(Qz.colors.dark),
+                            selectedFg = AppleStyle.pillFg(Qz.colors.dark),
                             onClick = {
                                 var categoryId = filter.categoryId
                                 if (categoryId != "all") {
@@ -388,8 +394,8 @@ fun HomeScreen(
                         onClick = { filterOpen = true },
                         size = 38.dp,
                         iconSize = 18.dp,
-                        bg = if (hasAdvanced) Qz.colors.lime else Qz.colors.surface,
-                        tint = if (hasAdvanced) Qz.colors.limeInk else Qz.colors.ink,
+                        bg = if (hasAdvanced) AppleStyle.pillBg(Qz.colors.dark) else AppleStyle.card(Qz.colors.dark),
+                        tint = if (hasAdvanced) AppleStyle.pillFg(Qz.colors.dark) else AppleStyle.ink(Qz.colors.dark),
                     )
                     if (filter.advancedCount > 0) {
                         Box(
@@ -450,6 +456,8 @@ fun HomeScreen(
                     SelectChip(
                         text = "搜索全部月份",
                         selected = filter.allMonths,
+                        selectedBg = AppleStyle.pillBg(Qz.colors.dark),
+                        selectedFg = AppleStyle.pillFg(Qz.colors.dark),
                         onClick = { filter = filter.copy(allMonths = !filter.allMonths) },
                     )
                     Text(
@@ -470,12 +478,26 @@ fun HomeScreen(
     val emptyItem: @Composable () -> Unit = {
         val monthEmpty = !searchAllMonths && monthTx.isEmpty()
         EmptyHint(
-            emoji = "🧾",
-            title = if (monthEmpty) "本月还没有记录" else "没有匹配的账单",
-            hint = if (monthEmpty) "点下面的 +，记下第一笔。" else "换个关键词，或清除筛选再看看。",
-            actionLabel = if (monthEmpty) "开始记账" else "清除筛选",
+            icon = if (keywordActive) Icons.Rounded.Search else null,
+            emoji = if (keywordActive) "🔍" else "🧾",
+            tintIndex = if (keywordActive) 0 else 1,
+            title = when {
+                keywordActive -> "没找到相关账目，换个关键词试试"
+                monthEmpty -> "还没有流水，记一笔试试"
+                else -> "没有匹配的账单"
+            },
+            hint = when {
+                keywordActive -> "可以搜分类名、账户名、备注或金额数字。"
+                monthEmpty -> "记下第一笔，首页就会出现本月收支。"
+                else -> "换个筛选条件，或清除筛选再看看。"
+            },
+            actionLabel = when {
+                keywordActive -> "清空搜索"
+                monthEmpty -> "记一笔"
+                else -> "清除筛选"
+            },
             onAction = {
-                if (monthEmpty) onAdd("expense") else {
+                if (monthEmpty && !keywordActive) onAdd("expense") else {
                     filter = TxFilter()
                     searchOpen = false
                 }
@@ -603,7 +625,29 @@ fun HomeScreen(
                 listHead(false, true, tabletDay?.let { Dates.relativeDayLabel(it) })
                 chips(true)
                 Spacer(Modifier.height(QzSpacing.CardGap))
-                if (tabletTable && !calendarView) {
+                if (!keywordActive && searchOpen && recentSearches.isNotEmpty()) {
+                    RecentSearchesCard(
+                        terms = recentSearches,
+                        onPick = { filter = filter.copy(keyword = it) },
+                        onClearAll = onClearRecentSearches,
+                        modifier = Modifier.padding(bottom = QzSpacing.CardGap),
+                    )
+                }
+                if (keywordActive) {
+                    if (searchSections.isEmpty()) {
+                        emptyItem()
+                    } else {
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                            SearchResultsList(
+                                sections = searchSections,
+                                keyword = debouncedKeyword,
+                                categoriesById = categoriesById,
+                                accountsById = accountsById,
+                                onEdit = onEdit,
+                            )
+                        }
+                    }
+                } else if (tabletTable && !calendarView) {
                     TabletTransactionTable(
                         transactions = rightTx,
                         categoriesById = categoriesById,
@@ -713,7 +757,32 @@ fun HomeScreen(
                 }
                 item(key = "listHead") { listHead(true, false, null) }
                 item(key = "chips") { chips(false) }
-                if (groups.isEmpty()) {
+                if (searchOpen && !keywordActive && recentSearches.isNotEmpty()) {
+                    item(key = "recent") {
+                        RecentSearchesCard(
+                            terms = recentSearches,
+                            onPick = { filter = filter.copy(keyword = it) },
+                            onClearAll = onClearRecentSearches,
+                            modifier = Modifier.padding(horizontal = QzSpacing.Page).padding(top = 8.dp),
+                        )
+                    }
+                }
+                if (keywordActive) {
+                    if (searchSections.isEmpty()) {
+                        item(key = "empty-search") { emptyItem() }
+                    } else {
+                        item(key = "search-results") {
+                            SearchResultsList(
+                                sections = searchSections,
+                                keyword = debouncedKeyword,
+                                categoriesById = categoriesById,
+                                accountsById = accountsById,
+                                onEdit = onEdit,
+                                modifier = Modifier.padding(horizontal = QzSpacing.Page),
+                            )
+                        }
+                    }
+                } else if (groups.isEmpty()) {
                     item(key = "empty") { emptyItem() }
                 } else if (calendarView && !searchAllMonths) {
                     item(key = "calendar") {
@@ -871,43 +940,13 @@ private fun TabletHomeTopBar(
         Spacer(Modifier.width(20.dp))
         // 常驻搜索框：平板超宽屏下限制最大宽度（520dp），避免搜索条被拉得过长，月份与头像仍靠右对齐
         Box(Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
-                    .height(42.dp)
-                    .then(Modifier.qzGlassOrSurface(RoundedCornerShape(50)))
-                    .padding(start = 14.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Search, contentDescription = null, tint = c.ink3, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            QzTextField(
+            AppleSearchField(
                 value = keyword,
                 onValueChange = onKeywordChange,
-                placeholder = "搜索账单、分类或账户",
-                modifier = Modifier.weight(1f),
-                minHeight = 42.dp,
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = c.ink),
-                containerColor = Color.Transparent,
-                containerShape = RoundedCornerShape(50),
-                horizontalPadding = 0.dp,
-                placeholderStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = c.ink3),
-                trailingIcon = if (keyword.isNotBlank()) {
-                    {
-                        CircleIconButton(
-                            icon = Icons.Rounded.Close,
-                            contentDescription = "清除搜索",
-                            onClick = { onKeywordChange("") },
-                            bg = Color.Transparent,
-                            size = 36.dp,
-                            iconSize = 16.dp,
-                            tint = c.ink3,
-                        )
-                    }
-                } else null,
+                onClear = { onKeywordChange("") },
+                modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+                height = 40.dp,
             )
-            }
         }
         Spacer(Modifier.width(14.dp))
         MonthNavigator(
@@ -951,14 +990,14 @@ private fun FilterSummaryChip(text: String, onRemove: () -> Unit) {
     val c = Qz.colors
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(c.limeSoft)
+            .clip(RoundedCornerShape(10.dp))
+            .background(AppleStyle.field(c.dark))
             .hapticClick(onClick = onRemove)
             .heightIn(min = QzSpacing.MinTouch - 2.dp)
             .padding(start = 12.dp, end = 9.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(text, color = AppleStyle.ink(c.dark), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         Spacer(Modifier.width(3.dp))
         Icon(Icons.Rounded.Close, contentDescription = "移除筛选", tint = c.ink2, modifier = Modifier.size(12.dp))
     }
@@ -1068,40 +1107,13 @@ private fun HomeHeader(
         }
         Spacer(Modifier.width(12.dp))
         if (searchOpen) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(42.dp)
-                    .then(Modifier.qzGlassOrSurface(RoundedCornerShape(50)))
-                    .padding(start = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Search, contentDescription = null, tint = c.ink3, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                QzTextField(
-                    value = keyword,
-                    onValueChange = onKeywordChange,
-                    placeholder = "搜索备注、分类或账户",
-                    modifier = Modifier.weight(1f),
-                    minHeight = 42.dp,
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = c.ink),
-                    containerColor = Color.Transparent,
-                    containerShape = RoundedCornerShape(50),
-                    horizontalPadding = 0.dp,
-                    placeholderStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = c.ink3),
-                    trailingIcon = {
-                        CircleIconButton(
-                            icon = Icons.Rounded.Close,
-                            contentDescription = "关闭搜索",
-                            onClick = onToggleSearch,
-                            bg = Color.Transparent,
-                            size = 36.dp,
-                            iconSize = 16.dp,
-                            tint = c.ink3,
-                        )
-                    },
-                )
-            }
+            AppleSearchField(
+                value = keyword,
+                onValueChange = onKeywordChange,
+                onClear = { if (keyword.isBlank()) onToggleSearch() else onKeywordChange("") },
+                modifier = Modifier.weight(1f),
+                height = 40.dp,
+            )
         } else {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -1770,7 +1782,7 @@ fun TransactionRow(
                     )
                 }
                 Spacer(Modifier.width(10.dp))
-                val hl = if (c.dark) c.lime else c.limeDeep
+                val hl = AppleStyle.highlight(c.dark)
                 Column(Modifier.weight(1f)) {
                     Text(
                         highlightMatches(title, keyword, hl),

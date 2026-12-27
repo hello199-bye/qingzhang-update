@@ -85,7 +85,10 @@ fun FilterSheet(
             QzTextField(
                 value = draft.keyword,
                 onValueChange = { draft = draft.copy(keyword = it.take(30)) },
-                placeholder = "搜索备注、分类或账户",
+                placeholder = "搜索分类、账户、备注或金额",
+                containerColor = AppleStyle.field(c.dark),
+                containerShape = RoundedCornerShape(12.dp),
+                cursorColor = AppleStyle.highlight(c.dark),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(14.dp))
