@@ -78,6 +78,7 @@ import com.xiaoman.ledger.domain.Dates
 import com.xiaoman.ledger.domain.Ids
 import com.xiaoman.ledger.domain.Meta
 import com.xiaoman.ledger.domain.Money
+import com.xiaoman.ledger.domain.RefundMerge
 import kotlinx.coroutines.launch
 
 private data class SplitRow(val categoryId: String, val amountText: String)
@@ -93,6 +94,8 @@ fun TransactionEditorScreen(
     onDelete: (String) -> Unit,
     onSaveAdjustment: (Adjustment) -> Unit = {},
     onDeleteAdjustment: (String) -> Unit = {},
+    onLinkRefund: (expenseId: String, incomeId: String) -> Boolean = { _, _ -> false },
+    onUnlinkRefund: (expenseId: String) -> Unit = {},
     visible: Boolean = true,
 ) {
     val c = Qz.colors
@@ -137,6 +140,7 @@ fun TransactionEditorScreen(
     var pickingSplitIndex by remember { mutableStateOf<Int?>(null) }
     var creatingAdjustment by remember { mutableStateOf(false) }
     var receivingAdjustment by remember { mutableStateOf<Adjustment?>(null) }
+    var showRefundPicker by remember { mutableStateOf(false) }
 
     val cents = Money.parseAmountToCents(amountText) ?: 0L
     val categories = remember(data.categories, type) { data.categories.filter { it.type == type } }
@@ -144,6 +148,8 @@ fun TransactionEditorScreen(
     val txAdjustments = remember(data.adjustments, existing?.id) {
         data.adjustments.filter { it.transactionId == existing?.id }
     }
+    val linkedRefundAdjustment = remember(txAdjustments) { RefundMerge.linkedRefund(txAdjustments) }
+    val normalAdjustments = remember(txAdjustments) { txAdjustments.filter { it.linkedTransaction == null } }
     val splitTotal = splitRows.sumOf { Money.parseAmountToCents(it.amountText) ?: 0L }
     val splitValid = splitRows.size >= 2 && splitRows.all { it.categoryId.isNotBlank() && (Money.parseAmountToCents(it.amountText) ?: 0L) > 0 } &&
         splitTotal == cents && cents > 0
@@ -518,7 +524,16 @@ fun TransactionEditorScreen(
             Text("到账后冲减原支出，不计收入。", color = c.ink3, fontSize = 12.sp, lineHeight = if (wide) 16.sp else TextUnit.Unspecified)
             Spacer(Modifier.height(if (wide) 6.dp else 8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                txAdjustments.forEach { adjustment ->
+                val linked = linkedRefundAdjustment
+                if (linked != null) {
+                    LinkedRefundCard(
+                        expense = existing,
+                        adjustment = linked,
+                        accountsById = accountsById,
+                        onUnlink = { onUnlinkRefund(existing.id) },
+                    )
+                }
+                normalAdjustments.forEach { adjustment ->
                     AdjustmentItemRow(
                         adjustment = adjustment,
                         accountsById = accountsById,
@@ -527,18 +542,39 @@ fun TransactionEditorScreen(
                     )
                 }
                 val remainingTotal = (existing.amount - txAdjustments.sumOf { it.amount }).coerceAtLeast(0)
-                if (remainingTotal > 0) {
-                    Text(
-                        "＋ 登记退款 / 报销",
-                        color = c.limeDeep,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(c.limeSoft)
-                            .hapticClick { creatingAdjustment = true }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
+                if (linked == null || remainingTotal > 0) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (linked == null) {
+                            Text(
+                                "关联退款",
+                                color = c.limeDeep,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(c.limeSoft)
+                                    .hapticClick { showRefundPicker = true }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                        if (remainingTotal > 0) {
+                            Text(
+                                "＋ 登记退款 / 报销",
+                                color = c.limeDeep,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(c.limeSoft)
+                                    .hapticClick { creatingAdjustment = true }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -842,6 +878,18 @@ fun TransactionEditorScreen(
         }
     }
 
+    if (showRefundPicker && existing != null) {
+        RefundPickerDialog(
+            expense = existing,
+            data = data,
+            onDismiss = { showRefundPicker = false },
+            onPick = { income ->
+                showRefundPicker = false
+                onLinkRefund(existing.id, income.id)
+            },
+        )
+    }
+
     if (creatingAdjustment && existing != null) {
         AdjustmentCreateDialog(
             transaction = existing,
@@ -870,7 +918,7 @@ fun TransactionEditorScreen(
     if (confirmDelete && existing != null) {
         ConfirmDialog(
             title = "删除这笔账单？",
-            message = "删除后无法恢复，关联的退款/报销记录也会一并删除。",
+            message = "删除后无法恢复；已关联的退款会恢复为独立收入，退款/报销记录一并删除。",
             onConfirm = {
                 confirmDelete = false
                 onDelete(existing.id)

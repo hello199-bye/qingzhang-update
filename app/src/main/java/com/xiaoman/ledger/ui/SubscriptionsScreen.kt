@@ -154,6 +154,8 @@ fun SubscriptionsScreen(
     var detail by remember { mutableStateOf<Subscription?>(null) }
     // 长按订阅卡弹出的操作菜单
     var menuSub by remember { mutableStateOf<Subscription?>(null) }
+    // 「全部订阅」卡片的「管理」入口 → 订阅管理弹层
+    var showManage by remember { mutableStateOf(false) }
     // 共享元素：记录每张订阅卡片图标 / 名称 / 金额在窗口中的位置，打开编辑弹层时从卡片过渡
     val hero = LocalSharedHero.current
     val cardAnchors = remember { mutableMapOf<String, HeroAnchors>() }
@@ -311,6 +313,18 @@ fun SubscriptionsScreen(
             // 手机端保持现状不动
             leadBlocks.forEachIndexed { idx, block -> item(key = "lead-$idx") { block() } }
             sideBlocks.forEachIndexed { idx, block -> item(key = "side-$idx") { block() } }
+            item(key = "all-subs") {
+                Column(Modifier.padding(horizontal = QzSpacing.Page).padding(top = 8.dp, bottom = 4.dp)) {
+                    SubscriptionAllCard(
+                        data = data,
+                        today = today,
+                        onOpen = { detail = it },
+                        onAdd = onAdd,
+                        onManage = { showManage = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
             if (data.subscriptions.isNotEmpty()) {
                 item {
                     Text(
@@ -403,6 +417,19 @@ fun SubscriptionsScreen(
                     }
                 }
             }
+            item(key = "wide-all-subs") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = QzSpacing.Page)) {
+                    Spacer(Modifier.height(QzSpacing.CardGap))
+                    SubscriptionAllCard(
+                        data = data,
+                        today = today,
+                        onOpen = { detail = it },
+                        onAdd = onAdd,
+                        onManage = { showManage = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
             item(key = "wide-foot") {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = QzSpacing.Page, vertical = QzSpacing.CardGap),
@@ -437,6 +464,21 @@ fun SubscriptionsScreen(
                 // 从卡片进入编辑：记下来源锚点，编辑弹层里图标 / 名称 / 金额从卡片位置过渡
                 hero.capture(cardAnchors[sub.id]?.read())
                 onEdit(sub)
+            },
+        )
+    }
+    if (showManage) {
+        SubscriptionManageSheet(
+            subscriptions = data.subscriptions,
+            today = today,
+            onClose = { showManage = false },
+            onEdit = { sub ->
+                showManage = false
+                onEdit(sub)
+            },
+            onAdd = {
+                showManage = false
+                onAdd()
             },
         )
     }

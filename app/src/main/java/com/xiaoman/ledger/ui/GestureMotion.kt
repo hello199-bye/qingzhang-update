@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -343,6 +344,84 @@ internal const val SWIPE_OPEN_FRACTION = 0.42f
 
 val LocalSwipeActions = androidx.compose.runtime.compositionLocalOf<SwipeActionsState?> { null }
 
+/** 手机端操作胶囊挂载点：首次按下（[armed]）后才组合两枚胶囊；未触碰过的行零胶囊开销 */
+@Composable
+private fun BoxScope.RowActionPills(
+    id: String,
+    state: SwipeActionsState,
+    runtime: SwipeRowRuntime,
+    actionW: Dp,
+    actionWPx: Float,
+    armed: State<Boolean>,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    if (!armed.value) return
+    val scope = runtime.scope ?: return
+    SwipeEditPill(
+        id = id, state = state, runtime = runtime, scope = scope,
+        actionWPx = actionWPx, onEdit = onEdit,
+        modifier = Modifier.align(Alignment.CenterStart).width(actionW).fillMaxHeight(),
+    )
+    SwipeDeletePill(
+        id = id, state = state, runtime = runtime, scope = scope,
+        actionWPx = actionWPx, onDelete = onDelete,
+        modifier = Modifier.align(Alignment.CenterEnd).width(actionW).fillMaxHeight(),
+    )
+}
+
+/** 左侧「编辑」胶囊（手机端右滑露出） */
+@Composable
+private fun SwipeEditPill(
+    id: String,
+    state: SwipeActionsState,
+    runtime: SwipeRowRuntime,
+    scope: CoroutineScope,
+    actionWPx: Float,
+    onEdit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Qz.colors
+    SwipeActionPill(
+        icon = Icons.Rounded.Edit,
+        label = "编辑",
+        container = if (c.dark) c.lime else QzFixed.LimeInk,
+        content = if (c.dark) QzFixed.LimeInk else Color.White,
+        hapticType = HapticFeedbackType.Confirm,
+        scope = scope,
+        onClick = onEdit,
+        guard = { state.openId == id && state.openSide == 1 },
+        modifier = modifier,
+        layerBlock = pillReveal(runtime, actionWPx, towardPositive = true),
+    )
+}
+
+/** 右侧「删除」胶囊（手机端左滑、平板端左滑共用） */
+@Composable
+internal fun SwipeDeletePill(
+    id: String,
+    state: SwipeActionsState,
+    runtime: SwipeRowRuntime,
+    scope: CoroutineScope,
+    actionWPx: Float,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Qz.colors
+    SwipeActionPill(
+        icon = Icons.Rounded.DeleteOutline,
+        label = "删除",
+        container = c.danger,
+        content = Color.White,
+        hapticType = QzHaptic.Warning.type(),
+        scope = scope,
+        onClick = onDelete,
+        guard = { state.openId == id && state.openSide == -1 },
+        modifier = modifier,
+        layerBlock = pillReveal(runtime, actionWPx, towardPositive = false),
+    )
+}
+
 /**
  * 苹果风滑动操作胶囊：圆角实色胶囊 + 白色图标与文字（深色下「编辑」为白底深墨字），
  * 四周内缩 3dp 与行做同心圆角；按压回弹 + 触感。手机端左滑删除 / 右滑编辑与平板端左滑删除共用。
@@ -482,45 +561,26 @@ fun SwipeActionRow(
     }
 
     val shape = remember { RoundedCornerShape(14.dp) }
+    // 操作胶囊延迟到该行首次被按住时再组合（未触碰过的行不创建胶囊节点/图层/手势协程）；
+    // 以 State 传入子挂载点，武装时只重组挂载点，不带动整行内容重组
+    val armed = remember { mutableStateOf(false) }
 
     // 外层不再套 clip(shape)：行内容自带圆角底、胶囊自身有 11dp 圆角并内缩 3dp，少一个裁剪图层
     Box(modifier) {
-        // 背景操作区：左侧（右滑露出）编辑、右侧（左滑露出）删除；常驻组合，靠绘制层透明度显隐
-        Box(Modifier.matchParentSize()) {
-            SwipeActionPill(
-                icon = Icons.Rounded.Edit,
-                label = "编辑",
-                container = if (c.dark) c.lime else QzFixed.LimeInk,
-                content = if (c.dark) QzFixed.LimeInk else Color.White,
-                hapticType = HapticFeedbackType.Confirm,
-                scope = scope,
-                onClick = {
-                    state.close()
-                    curEdit()
-                },
-                guard = { state.openId == id && state.openSide == 1 },
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(actionW)
-                    .fillMaxHeight(),
-                layerBlock = pillReveal(runtime, actionWPx, towardPositive = true),
-            )
-            SwipeActionPill(
-                icon = Icons.Rounded.DeleteOutline,
-                label = "删除",
-                container = c.danger,
-                content = Color.White,
-                hapticType = QzHaptic.Warning.type(),
-                scope = scope,
-                onClick = curDelete,
-                guard = { state.openId == id && state.openSide == -1 },
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .width(actionW)
-                    .fillMaxHeight(),
-                layerBlock = pillReveal(runtime, actionWPx, towardPositive = false),
-            )
-        }
+        // 背景操作区：左侧（右滑露出）编辑、右侧（左滑露出）删除；首次按下后组合，靠绘制层透明度显隐
+        RowActionPills(
+            id = id,
+            state = state,
+            runtime = runtime,
+            actionW = actionW,
+            actionWPx = actionWPx,
+            armed = armed,
+            onEdit = {
+                state.close()
+                curEdit()
+            },
+            onDelete = { curDelete() },
+        )
         Box(
             Modifier
                 .fillMaxWidth()
@@ -529,6 +589,8 @@ fun SwipeActionRow(
                 .pointerInput(id) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        // 手指一落下就武装操作胶囊：滑过 touchSlop 前的几帧足够完成组合，滑开首帧不空白
+                        armed.value = true
                         val tracker = VelocityTracker()
                         val wasOpen = state.openId == id
                         val prevSide = state.openSide

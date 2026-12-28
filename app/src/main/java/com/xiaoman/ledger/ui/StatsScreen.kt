@@ -179,12 +179,17 @@ fun StatsScreen(
     val monthNetPoints = remember(data, month) { monthCumulativeNet(data, month) }
     val monthActivity = remember(data, month) { buildMonthActivity(data, month) }
     val monthBudget = remember(data, month) { LedgerMath.budgetOverview(data, month) }
+    val adjByTx = remember(data.adjustments) { LedgerMath.groupAdjustments(data.adjustments) }
 
     fun openDetail(type: String) {
         val list = periodTx.filter { it.type == type }.sortedByDescending { it.date + it.createdAt }
+        // 与统计口径一致：支出按冲减退款/报销后的净额合计
+        val netSum = list.sumOf { tx ->
+            if (tx.type == "expense") LedgerMath.netAmount(tx, adjByTx[tx.id].orEmpty()) else tx.amount
+        }
         detail = StatsDetail(
             title = "${detailTag}${if (type == "expense") "支出" else "收入"}明细",
-            subtitle = "${periodTag} · 共 ${list.size} 笔 · 合计 ¥${Money.formatCents(list.sumOf { it.amount })}",
+            subtitle = "${periodTag} · 共 ${list.size} 笔 · 合计 ¥${Money.formatCents(netSum)}",
             transactions = list,
         )
     }
@@ -656,6 +661,7 @@ fun StatsScreen(
                 onEdit(tx)
             },
             onDismiss = { detail = null },
+            adjustmentsByTx = adjByTx,
         )
     }
     shareMonth?.let { m ->

@@ -53,6 +53,7 @@ fun TodayBriefDialog(
         data.transactions.filter { it.date == today }.sortedByDescending { it.createdAt }
     }
     val totals = remember(todays, data.adjustments) { LedgerMath.sumTotals(todays, data.adjustments) }
+    val adjustmentsByTx = remember(data.adjustments) { data.adjustments.groupBy { it.transactionId } }
     val catsById = remember(data.categories) { data.categories.associateBy(Category::id) }
     val accsById = remember(data.accounts) { data.accounts.associateBy(Account::id) }
 
@@ -122,6 +123,7 @@ fun TodayBriefDialog(
                             category = catsById[tx.categoryId],
                             accountsById = accsById,
                             onClick = { onEdit(tx) },
+                            adjustments = adjustmentsByTx[tx.id].orEmpty(),
                         )
                     }
                     if (todays.size > 5) {

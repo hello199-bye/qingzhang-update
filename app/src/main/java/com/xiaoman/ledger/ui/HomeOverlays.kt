@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaoman.ledger.data.Account
+import com.xiaoman.ledger.data.Adjustment
 import com.xiaoman.ledger.data.Category
 import com.xiaoman.ledger.data.LedgerData
 import com.xiaoman.ledger.data.Transaction
@@ -161,6 +162,7 @@ fun TypeTransactionsSheet(
     data: LedgerData,
     onEdit: (Transaction) -> Unit,
     onDismiss: () -> Unit,
+    adjustmentsByTx: Map<String, List<Adjustment>> = emptyMap(),
 ) {
     val c = Qz.colors
     val categories = remember(data.categories) { data.categories.associateBy { it.id } }
@@ -178,6 +180,7 @@ fun TypeTransactionsSheet(
                             tx = tx,
                             category = primaryCategoryId?.let { categories[it] },
                             accountsById = accounts,
+                            adjustments = adjustmentsByTx[tx.id].orEmpty(),
                             onClick = { onEdit(tx) },
                         )
                     }

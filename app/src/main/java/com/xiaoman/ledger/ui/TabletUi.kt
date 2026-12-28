@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -91,6 +93,7 @@ import com.xiaoman.ledger.data.Transaction
 import com.xiaoman.ledger.domain.Dates
 import com.xiaoman.ledger.domain.LedgerMath
 import com.xiaoman.ledger.domain.Money
+import com.xiaoman.ledger.domain.RefundMerge
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -306,9 +309,9 @@ fun TabletTransactionTable(
                         // 新增淡入、移除淡出、筛选/排序变化按 placement 弹簧移动（统一参数）
                         Box(
                             Modifier.animateItem(
-                                fadeInSpec = tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
-                                placementSpec = spring(dampingRatio = 0.9f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold),
-                                fadeOutSpec = tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
+                                fadeInSpec = ItemFadeSpec,
+                                placementSpec = ItemPlacementSpec,
+                                fadeOutSpec = ItemFadeSpec,
                             ),
                         ) {
                             val row: @Composable () -> Unit = {
@@ -429,6 +432,7 @@ private fun TabletTableRow(
     }
     val accountText = if (isTransfer) "${account?.name ?: "未知"} → ${toAccount?.name ?: "未知"}" else account?.name ?: "未知账户"
     val net = remember(tx.amount, adjustments) { LedgerMath.netAmount(tx, adjustments) }
+    val linkedRefund = remember(adjustments) { RefundMerge.linkedRefund(adjustments) }
     val amountColor = when (tx.type) {
         "income" -> c.income
         "transfer" -> c.ink2
@@ -437,12 +441,15 @@ private fun TabletTableRow(
     val hasRefund = adjustments.any { it.kind == "refund" }
     val hasReimburse = adjustments.any { it.kind == "reimbursement" }
     val badge = when {
+        linkedRefund != null -> "退"
         hasRefund && hasReimburse -> "退/报"
         hasRefund -> "退"
         hasReimburse -> "报"
         else -> ""
     }
-    val adjustText = if (badge.isEmpty()) {
+    val adjustText = if (linkedRefund != null) {
+        RefundMerge.refundTagText(linkedRefund.receivedAmount.coerceAtMost(linkedRefund.amount).coerceAtLeast(0L))
+    } else if (badge.isEmpty()) {
         ""
     } else {
         val received = adjustments.sumOf { maxOf(0L, it.receivedAmount) }.coerceAtMost(tx.amount)
@@ -492,8 +499,12 @@ private fun TabletTableRow(
                     alpha = 1f - 0.45f * e
                 }
                 .drawBehind {
-                    // 行底色随按压缩放同步混合（原来由 animateColorAsState 驱动整行重组），并让高亮光晕画在底色之上
-                    drawRect(color = lerp(c.sheet, c.surface2, press.progress.value))
+                    // 行底色随按压缩放同步混合（原来由 animateColorAsState 驱动整行重组），并让高亮光晕画在底色之上；
+                    // 用圆角矩形绘制：滑开 / 回弹时行内容移出外层裁切区，右侧仍保持与未滑动时一致的圆角
+                    drawRoundRect(
+                        color = lerp(c.sheet, c.surface2, press.progress.value),
+                        cornerRadius = CornerRadius(14.dp.toPx()),
+                    )
                     val a = glow.value
                     if (a > 0.01f) {
                         drawRoundRect(
@@ -660,7 +671,6 @@ fun SwipeToDeleteRow(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val c = Qz.colors
     val density = LocalDensity.current
     val actionW = 92.dp
     val actionWPx = with(density) { actionW.toPx() }
@@ -669,6 +679,8 @@ fun SwipeToDeleteRow(
     val runtime = remember { SwipeRowRuntime() }
     val curDelete by rememberUpdatedState(onDelete)
     val spec = remember(motion) { if (motion) SwipeSettleSpring else snap<Float>() }
+    // 删除胶囊延迟到该行首次被按住时再组合；State 隔离子挂载点，武装时不重组整行内容
+    val armed = remember { mutableStateOf(false) }
 
     runtime.actionWPx = actionWPx
     runtime.scope = scope
@@ -685,23 +697,15 @@ fun SwipeToDeleteRow(
     Box(modifier.clip(RoundedCornerShape(14.dp))) {
         // 先铺满整行高度，再在右侧放红色删除胶囊；matchParentSize 拿到行高后再 fillMaxHeight，
         // 避免列表无界高度约束下 fillMaxHeight 退化成内容高度（按钮只剩一条小条）
-        Box(Modifier.matchParentSize()) {
-            SwipeActionPill(
-                icon = Icons.Rounded.DeleteOutline,
-                label = "删除",
-                container = c.danger,
-                content = Color.White,
-                hapticType = QzHaptic.Warning.type(),
-                scope = scope,
-                onClick = curDelete,
-                guard = { state.openId == id && state.openSide == -1 },
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .width(actionW)
-                    .fillMaxHeight(),
-                layerBlock = pillReveal(runtime, actionWPx, towardPositive = false),
-            )
-        }
+        TabletDeletePill(
+            armed = armed,
+            id = id,
+            state = state,
+            runtime = runtime,
+            actionW = actionW,
+            actionWPx = actionWPx,
+            onDelete = { curDelete() },
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -709,6 +713,8 @@ fun SwipeToDeleteRow(
                 .pointerInput(id) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        // 手指一落下就武装删除胶囊：滑过 touchSlop 前的几帧足够完成组合，滑开首帧不空白
+                        armed.value = true
                         val tracker = VelocityTracker()
                         val wasOpen = state.openId == id
                         var startOff = 0f
@@ -795,4 +801,28 @@ fun SwipeToDeleteRow(
             content()
         }
     }
+}
+
+/** 平板端删除胶囊挂载点：首次按下（[armed]）后才组合，未触碰过的行零胶囊开销 */
+@Composable
+private fun BoxScope.TabletDeletePill(
+    armed: State<Boolean>,
+    id: String,
+    state: SwipeActionsState,
+    runtime: SwipeRowRuntime,
+    actionW: Dp,
+    actionWPx: Float,
+    onDelete: () -> Unit,
+) {
+    if (!armed.value) return
+    val scope = runtime.scope ?: return
+    SwipeDeletePill(
+        id = id,
+        state = state,
+        runtime = runtime,
+        scope = scope,
+        actionWPx = actionWPx,
+        onDelete = onDelete,
+        modifier = Modifier.align(Alignment.CenterEnd).width(actionW).fillMaxHeight(),
+    )
 }

@@ -17,6 +17,7 @@ import com.xiaoman.ledger.domain.Dates
 import com.xiaoman.ledger.domain.Ids
 import com.xiaoman.ledger.domain.LedgerMath
 import com.xiaoman.ledger.domain.NotifyPrefs
+import com.xiaoman.ledger.domain.RefundMerge
 import com.xiaoman.ledger.notify.Reminders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -913,14 +914,25 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     // ---------------- 流水 ----------------
 
     fun saveTransaction(tx: Transaction) = update { state ->
+        val dropped = if (tx.type == "expense") emptyList()
+        else state.adjustments.filter { it.transactionId == tx.id }
         val adjustments = if (tx.type == "expense") state.adjustments
         else state.adjustments.filter { it.transactionId != tx.id }
-        state.copy(transactions = upsert(state.transactions, tx), adjustments = adjustments)
+        // 支出改成收入 / 转账：原关联退款还原为独立收入，避免原收入丢失
+        val restored = dropped.filter { it.linkedTransaction != null }
+        val restoredTxs = RefundMerge.restoreLinkedIncomes(state, restored)
+        state.copy(
+            transactions = upsert(state.transactions, tx) + restoredTxs,
+            adjustments = adjustments,
+        )
     }
 
     fun deleteTransaction(id: String) = update { state ->
+        val removed = state.adjustments.filter { it.transactionId == id }
+        // 删除合并后的支出时，关联退款的原收入还原为独立流水（删除本身仍可撤销）
+        val restored = RefundMerge.restoreLinkedIncomes(state, removed)
         state.copy(
-            transactions = state.transactions.filter { it.id != id },
+            transactions = state.transactions.filter { it.id != id } + restored,
             adjustments = state.adjustments.filter { it.transactionId != id },
         )
     }
@@ -934,12 +946,41 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         return DeletedSnapshot(tx, adjustments)
     }
 
-    /** 撤销删除：把流水和它的退款/报销记录原样放回（已存在的不会重复插入） */
+    /** 撤销删除：把流水和它的退款/报销记录原样放回（已存在的不会重复插入；还原出来的关联收入会收回） */
     fun restoreDeleted(snapshot: DeletedSnapshot) = update { state ->
         val tx = snapshot.transaction
-        val transactions = if (state.transactions.any { it.id == tx.id }) state.transactions else state.transactions + tx
+        val restoredIds = snapshot.adjustments.mapNotNull { it.linkedTransaction?.id }.toSet()
+        val base = state.transactions.filter { it.id !in restoredIds }
+        val transactions = if (base.any { it.id == tx.id }) base else base + tx
         val adjustments = state.adjustments + snapshot.adjustments.filter { a -> state.adjustments.none { it.id == a.id } }
         state.copy(transactions = transactions, adjustments = adjustments)
+    }
+
+    // ---------------- 关联退款合并 ----------------
+
+    /** 把一笔收入关联为某笔支出的退款并合并显示；成功返回 true */
+    fun linkRefund(expenseId: String, incomeId: String): Boolean {
+        val current = _data.value
+        if (RefundMerge.link(current, expenseId, incomeId, System.currentTimeMillis()) == null) return false
+        update { state -> RefundMerge.link(state, expenseId, incomeId, System.currentTimeMillis()) ?: state }
+        return true
+    }
+
+    /** 取消支出上的关联退款，恢复成两笔独立流水；成功返回 true */
+    fun unlinkRefund(expenseId: String): Boolean {
+        val current = _data.value
+        if (RefundMerge.unlink(current, expenseId) == null) return false
+        update { state -> RefundMerge.unlink(state, expenseId) ?: state }
+        return true
+    }
+
+    fun isRefundPairIgnored(expenseId: String, incomeId: String): Boolean =
+        "${expenseId}|${incomeId}" in prefs.ignoredRefundPairs
+
+    /** 忽略一条疑似退款提示：记住这一对，以后不再重复提示 */
+    fun ignoreRefundPair(expenseId: String, incomeId: String) {
+        val next = prefs.ignoredRefundPairs + "${expenseId}|${incomeId}"
+        prefs.ignoredRefundPairs = next
     }
 
     // ---------------- 账户 ----------------
@@ -1719,16 +1760,27 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun saveAdjustment(adjustment: Adjustment) = update { state ->
         val existing = state.adjustments.find { it.id == adjustment.id }
-        val received = adjustment.receivedAmount.coerceIn(0, adjustment.amount)
+        val linked = existing?.linkedTransaction ?: adjustment.linkedTransaction
+        // 关联退款 adjustment 与嵌入的原收入保持一致，不允许单独改动金额 / 到账状态
+        val base = if (linked != null) {
+            adjustment.copy(
+                amount = linked.amount,
+                receivedAmount = linked.amount,
+                status = "received",
+                linkedTransaction = linked,
+            )
+        } else adjustment.copy(linkedTransaction = null)
+        val received = base.receivedAmount.coerceIn(0, base.amount)
         val status = when {
+            linked != null -> "received"
             received <= 0 -> "pending"
-            received >= adjustment.amount -> "received"
+            received >= base.amount -> "received"
             else -> "partial"
         }
-        val next = adjustment.copy(
+        val next = base.copy(
             receivedAmount = received,
             status = status,
-            createdAt = existing?.createdAt ?: adjustment.createdAt.ifZeroNow(),
+            createdAt = existing?.createdAt ?: base.createdAt.ifZeroNow(),
             updatedAt = System.currentTimeMillis(),
         )
         val list = state.adjustments.toMutableList()
@@ -1738,7 +1790,20 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun deleteAdjustment(id: String) = update { state ->
-        state.copy(adjustments = state.adjustments.filter { it.id != id })
+        val target = state.adjustments.firstOrNull { it.id == id }
+        val linkedIncome = target?.linkedTransaction
+        if (linkedIncome != null) {
+            // 删除关联退款 = 取消关联：原收入还原为独立流水
+            val restored = if (state.transactions.none { it.id == linkedIncome.id }) {
+                state.transactions + linkedIncome
+            } else state.transactions
+            state.copy(
+                transactions = restored,
+                adjustments = state.adjustments.filter { it.id != id },
+            )
+        } else {
+            state.copy(adjustments = state.adjustments.filter { it.id != id })
+        }
     }
 
     private fun Long.ifZeroNow(): Long = if (this == 0L) System.currentTimeMillis() else this

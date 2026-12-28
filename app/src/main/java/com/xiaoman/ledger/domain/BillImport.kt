@@ -81,7 +81,19 @@ object BillImport {
         val searchText: String,
         val externalId: String?,
         val paymentMethod: String,
+        /** 交易对方（商户）名称，仅用于导入后疑似退款匹配 */
+        val merchant: String = "",
     )
+
+    /** 导入后检测到的疑似退款配对：同商户、7 天内、收入金额不超过支出 */
+    data class RefundCandidate(
+        val expenseId: String,
+        val incomeId: String,
+        val merchant: String = "",
+        val gapDays: Int = 0,
+    ) {
+        val key: String get() = "$expenseId|$incomeId"
+    }
 
     data class ParseResult(
         val source: String, // wechat | alipay
@@ -105,6 +117,7 @@ object BillImport {
         val skipped: Int = 0,
         val errors: List<String> = emptyList(),
         val categoryCounts: List<Pair<String, Int>> = emptyList(),
+        val suspectedRefunds: List<RefundCandidate> = emptyList(),
     )
 
     private fun normalizeKeywordList(value: List<String>): List<String> {
@@ -298,11 +311,12 @@ object BillImport {
             val paymentMethod = if (hasMethod) rawMethod else if (source == "wechat") "微信" else "支付宝"
             val externalId = cell(externalIdIndex).trimStart('\'').trim().ifEmpty { null }
             if (hasMethod) methods.add(rawMethod)
+            val merchant = counterparty.trim().ifEmpty { description.trim() }.ifEmpty { categoryHint.trim() }.ifEmpty { noteText.trim() }
             out.add(
                 Row(
                     date = date, type = type, amount = Math.abs(amount), note = note,
                     searchText = listOf(counterparty, description, categoryHint, noteText).filter { it.isNotBlank() }.joinToString(" "),
-                    externalId = externalId, paymentMethod = paymentMethod,
+                    externalId = externalId, paymentMethod = paymentMethod, merchant = merchant,
                 ),
             )
             if (dateFrom == null || date < dateFrom) dateFrom = date
@@ -367,6 +381,7 @@ object BillImport {
         val palette = Meta.CATEGORY_COLORS
         val counts = LinkedHashMap<String, Int>()
         val transactions = ArrayList<Transaction>()
+        val merchantByTx = HashMap<String, String>()
         var duplicates = 0
 
         fun ensureCategory(type: String, name: String): Category {
@@ -399,9 +414,11 @@ object BillImport {
             val category = ensureCategory(row.type, matched)
             val countKey = "${row.type}|${category.name}"
             counts[countKey] = (counts[countKey] ?: 0) + 1
+            val txId = Ids.new("tx")
+            merchantByTx[txId] = row.merchant
             transactions.add(
                 Transaction(
-                    id = Ids.new("tx"), type = row.type, amount = row.amount, date = row.date,
+                    id = txId, type = row.type, amount = row.amount, date = row.date,
                     categoryId = category.id, accountId = account.id, note = row.note.take(120),
                     createdAt = baseTime + transactions.size, externalId = row.externalId,
                 ),
@@ -415,7 +432,59 @@ object BillImport {
             skipped = parsed.skipped,
             errors = parsed.errors,
             categoryCounts = counts.entries.sortedByDescending { it.value }.map { it.key.substringAfter("|") to it.value },
+            suspectedRefunds = detectRefundPairs(data, transactions, merchantByTx),
         )
+    }
+
+    private fun merchantKey(text: String): String =
+        text.trim().lowercase().replace(RE_WHITESPACE, "")
+
+    /**
+     * 导入后检测疑似退款：同一商户、日期相差不超过 7 天、收入金额 <= 支出金额。
+     * 同批导入的支出 / 收入优先配对；也兼顾账单里只有退款、对应支出已在账本里的情况（按备注包含商户名匹配）。
+     */
+    private fun detectRefundPairs(
+        data: LedgerData,
+        created: List<Transaction>,
+        merchantByTx: Map<String, String>,
+    ): List<RefundCandidate> {
+        val newExpenses = created.filter { it.type == "expense" }
+        val newIncomes = created.filter { it.type == "income" }
+        if (newIncomes.isEmpty()) return emptyList()
+        val pairs = ArrayList<Triple<Int, Transaction, Transaction>>()
+        for (inc in newIncomes) {
+            val merchant = merchantByTx[inc.id]?.trim().orEmpty()
+            val key = merchantKey(merchant)
+            if (key.isEmpty()) continue
+            val incDay = Dates.dayNumber(inc.date)
+            for (exp in newExpenses) {
+                if (inc.amount > exp.amount) continue
+                if (merchantKey(merchantByTx[exp.id].orEmpty()) != key) continue
+                val gap = kotlin.math.abs(incDay - Dates.dayNumber(exp.date)).toInt()
+                if (gap <= 7) pairs.add(Triple(gap, exp, inc))
+            }
+            if (key.length >= 2) {
+                for (exp in data.transactions) {
+                    if (exp.type != "expense" || inc.amount > exp.amount) continue
+                    if (!merchantKey(exp.note).contains(key)) continue
+                    val gap = kotlin.math.abs(incDay - Dates.dayNumber(exp.date)).toInt()
+                    if (gap <= 7) pairs.add(Triple(gap + 100, exp, inc))
+                }
+            }
+        }
+        if (pairs.isEmpty()) return emptyList()
+        pairs.sortWith(compareBy({ it.first }, { it.second.date }, { it.third.date }))
+        val usedExp = HashSet<String>()
+        val usedInc = HashSet<String>()
+        val out = ArrayList<RefundCandidate>()
+        for ((score, exp, inc) in pairs) {
+            if (exp.id in usedExp || inc.id in usedInc) continue
+            usedExp.add(exp.id)
+            usedInc.add(inc.id)
+            val gap = kotlin.math.abs(Dates.dayNumber(inc.date) - Dates.dayNumber(exp.date)).toInt()
+            out.add(RefundCandidate(exp.id, inc.id, merchantByTx[inc.id]?.trim().orEmpty(), gap))
+        }
+        return out
     }
 
     // ---------------- XLSX ----------------

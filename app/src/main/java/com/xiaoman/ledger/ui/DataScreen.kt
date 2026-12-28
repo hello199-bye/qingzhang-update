@@ -116,6 +116,7 @@ fun DataScreen(vm: LedgerViewModel, onBack: () -> Unit, inSheet: Boolean = false
     var preview by remember { mutableStateOf<DataPreview?>(null) }
     var showRules by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var refundCandidates by remember { mutableStateOf<List<BillImport.RefundCandidate>>(emptyList()) }
     val scope = rememberCoroutineScope()
     val feedback = LocalMotionFeedback.current
 
@@ -411,6 +412,7 @@ fun DataScreen(vm: LedgerViewModel, onBack: () -> Unit, inSheet: Boolean = false
             onApplyBill = { build ->
                 vm.applyBillImport(build)
                 preview = null
+                refundCandidates = build.suspectedRefunds.filterNot { vm.isRefundPairIgnored(it.expenseId, it.incomeId) }
                 feedback.success("已导入 ${build.transactions.size} 笔流水，跳过 ${build.duplicates} 笔重复")
             },
             onReplaceBackup = { incoming ->
@@ -423,6 +425,23 @@ fun DataScreen(vm: LedgerViewModel, onBack: () -> Unit, inSheet: Boolean = false
                 preview = null
                 feedback.success("已合并备份中的新记录")
             },
+        )
+    }
+
+    if (refundCandidates.isNotEmpty()) {
+        RefundSuggestionDialog(
+            candidates = refundCandidates,
+            data = data,
+            onMerge = { cand ->
+                refundCandidates = refundCandidates.filterNot { it.key == cand.key }
+                if (vm.linkRefund(cand.expenseId, cand.incomeId)) feedback.success("已合并为一笔净额")
+                else feedback.error("这对流水状态已变化，无法合并")
+            },
+            onIgnore = { cand ->
+                vm.ignoreRefundPair(cand.expenseId, cand.incomeId)
+                refundCandidates = refundCandidates.filterNot { it.key == cand.key }
+            },
+            onDismiss = { refundCandidates = emptyList() },
         )
     }
 

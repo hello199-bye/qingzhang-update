@@ -120,12 +120,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.xiaoman.ledger.R
 import com.xiaoman.ledger.data.Account
+import com.xiaoman.ledger.data.Adjustment
 import com.xiaoman.ledger.data.Category
 import com.xiaoman.ledger.data.LedgerData
 import com.xiaoman.ledger.data.Transaction
 import com.xiaoman.ledger.domain.Dates
 import com.xiaoman.ledger.domain.LedgerMath
 import com.xiaoman.ledger.domain.Money
+import com.xiaoman.ledger.domain.RefundMerge
 import kotlinx.coroutines.delay
 
 private data class DetailTarget(
@@ -161,6 +163,7 @@ fun HomeScreen(
     onAdd: (String) -> Unit,
     onEdit: (Transaction) -> Unit,
     onDelete: (Transaction) -> Unit = {},
+    onLinkRefund: (expenseId: String, incomeId: String) -> Boolean = { _, _ -> false },
     onOpenBudget: () -> Unit,
     recentSearches: List<String> = emptyList(),
     onRecordSearch: (String) -> Unit = {},
@@ -175,6 +178,7 @@ fun HomeScreen(
     var selectedDate by rememberSaveable { mutableStateOf<String?>(null) }
     var filterOpen by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<DetailTarget?>(null) }
+    var refundPickerFor by remember { mutableStateOf<Transaction?>(null) }
     val scope = rememberCoroutineScope()
     val swipeActions = remember { SwipeActionsState() }
     // 换月 / 改筛选 / 搜索或日历视图切换时，收起仍展开的滑动操作行
@@ -255,11 +259,20 @@ fun HomeScreen(
     val hasAdvanced = filter.advancedCount > 0 || filter.keyword.isNotBlank()
     val today = Dates.todayISO()
 
+    // 明细合计与统计口径一致：支出按冲减退款/报销后的净额
+    fun detailSum(list: List<Transaction>): Long {
+        if (list.isEmpty()) return 0L
+        val adjMap = LedgerMath.groupAdjustments(data.adjustments)
+        return list.sumOf { tx ->
+            if (tx.type == "expense") LedgerMath.netAmount(tx, adjMap[tx.id].orEmpty()) else tx.amount
+        }
+    }
+
     fun openMonthDetail(type: String) {
         val list = monthTx.filter { it.type == type }
         detail = DetailTarget(
             title = "${monthPrefix}${if (type == "expense") "支出" else "收入"}明细",
-            subtitle = "${Dates.monthLabel(month)} · 共 ${list.size} 笔 · 合计 ¥${Money.formatCents(list.sumOf { it.amount })}",
+            subtitle = "${Dates.monthLabel(month)} · 共 ${list.size} 笔 · 合计 ¥${Money.formatCents(detailSum(list))}",
             transactions = list,
         )
     }
@@ -268,7 +281,7 @@ fun HomeScreen(
         val list = data.transactions.filter { it.date == date && it.type == type }
         detail = DetailTarget(
             title = "${Dates.shortDate(date)}${if (type == "expense") "支出" else "收入"}明细",
-            subtitle = "${Dates.weekdayOf(date)} · 共 ${list.size} 笔 · 合计 ¥${Money.formatCents(list.sumOf { it.amount })}",
+            subtitle = "${Dates.weekdayOf(date)} · 共 ${list.size} 笔 · 合计 ¥${Money.formatCents(detailSum(list))}",
             transactions = list,
         )
     }
@@ -615,8 +628,11 @@ fun HomeScreen(
             Column(Modifier.weight(1.22f).fillMaxHeight()) {
                 // 平板流水表格首次出现时按行做 stagger 入场，月份/筛选变化后重新播放（与手机端卡片一致）
                 val seenTableRows = remember(month, filter) { mutableSetOf<String>() }
-                // 点选日历某天：右栏只看当天的流水；未选日期时保持整月列表
-                val rightTx = if (tabletDay != null) filtered.filter { it.date == tabletDay } else filtered
+                // 点选日历某天：右栏只看当天的流水；未选日期时保持整月列表。
+                // 按 (filtered, tabletDay) 缓存：避免每次重组都新建列表、让表格重新排序与比较
+                val rightTx = remember(filtered, tabletDay) {
+                    if (tabletDay != null) filtered.filter { it.date == tabletDay } else filtered
+                }
                 listHead(false, false, tabletDay?.let { Dates.relativeDayLabel(it) })
                 chips(true)
                 Spacer(Modifier.height(QzSpacing.CardGap))
@@ -639,6 +655,7 @@ fun HomeScreen(
                                 categoriesById = categoriesById,
                                 accountsById = accountsById,
                                 onEdit = onEdit,
+                                adjustmentsByTx = adjustmentsByTx,
                             )
                         }
                     }
@@ -760,6 +777,7 @@ fun HomeScreen(
                                 accountsById = accountsById,
                                 onEdit = onEdit,
                                 modifier = Modifier.padding(horizontal = QzSpacing.Page),
+                                adjustmentsByTx = adjustmentsByTx,
                             )
                         }
                     }
@@ -803,6 +821,8 @@ fun HomeScreen(
                                         keyword = debouncedKeyword,
                                         highlightTxIds = recentTxIds,
                                         swipeState = swipeActions,
+                                        adjustmentsByTx = adjustmentsByTx,
+                                        onLinkRefund = { refundPickerFor = it },
                                         modifier = Modifier.padding(vertical = 6.dp),
                                     )
                                 } else {
@@ -818,9 +838,9 @@ fun HomeScreen(
                             seen = seenDayCards,
                             itemKey = group.date,
                             modifier = Modifier.animateItem(
-                                fadeInSpec = tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
-                                placementSpec = spring(dampingRatio = 0.9f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold),
-                                fadeOutSpec = tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
+                                fadeInSpec = ItemFadeSpec,
+                                placementSpec = ItemPlacementSpec,
+                                fadeOutSpec = ItemFadeSpec,
                             ),
                         ) {
                             DayCard(
@@ -833,6 +853,8 @@ fun HomeScreen(
                                 keyword = debouncedKeyword,
                                 highlightTxIds = recentTxIds,
                                 swipeState = swipeActions,
+                                adjustmentsByTx = adjustmentsByTx,
+                                onLinkRefund = { refundPickerFor = it },
                                 modifier = Modifier.padding(horizontal = QzSpacing.Page, vertical = 4.dp),
                             )
                         }
@@ -884,6 +906,18 @@ fun HomeScreen(
                 onEdit(tx)
             },
             onDismiss = { detail = null },
+            adjustmentsByTx = adjustmentsByTx,
+        )
+    }
+    refundPickerFor?.let { expense ->
+        RefundPickerDialog(
+            expense = expense,
+            data = data,
+            onDismiss = { refundPickerFor = null },
+            onPick = { income ->
+                onLinkRefund(expense.id, income.id)
+                refundPickerFor = null
+            },
         )
     }
 }
@@ -984,6 +1018,28 @@ private fun FilterSummaryChip(text: String, onRemove: () -> Unit) {
     }
 }
 
+/** 顶栏滚动渐变刷缓存：滚动每帧只更新 alpha，geometry/颜色不变时复用同一个 Brush，避免每帧新建渐变与色标数组 */
+private class HeaderGradientCache {
+    private var color: Color? = null
+    private var top = Float.NaN
+    private var height = Float.NaN
+    private var cached: Brush? = null
+    fun get(color: Color, top: Float, height: Float): Brush {
+        val b = cached
+        if (b != null && color == this.color && top == this.top && height == this.height) return b
+        val created = Brush.verticalGradient(
+            colorStops = arrayOf(0f to color, 0.88f to color, 1f to Color.Transparent),
+            startY = -top,
+            endY = height,
+        )
+        this.color = color
+        this.top = top
+        this.height = height
+        cached = created
+        return created
+    }
+}
+
 @Composable
 private fun HomeHeader(
     profileName: String,
@@ -1000,6 +1056,7 @@ private fun HomeHeader(
     val pageBg = Qz.pageBg
     val density = LocalDensity.current
     val statusBarTop = WindowInsets.statusBars.getTop(density).toFloat()
+    val headerGradient = remember { HeaderGradientCache() }
     // 与 WebView v233 的 --nav-progress 对齐：列表上滑 72dp 内平滑过渡，吸顶头部收紧并淡入底色
     val progress = remember(scrollState, density) {
         derivedStateOf {
@@ -1020,11 +1077,7 @@ private fun HomeHeader(
                     val end = size.height + tail
                     // 底色向上盖住状态栏区域，避免滚动后状态栏下出现环境光与平色的接缝
                     drawRect(
-                        brush = Brush.verticalGradient(
-                            colorStops = arrayOf(0f to pageBg, 0.88f to pageBg, 1f to Color.Transparent),
-                            startY = -top,
-                            endY = end,
-                        ),
+                        brush = headerGradient.get(pageBg, top, end),
                         topLeft = Offset(0f, -top),
                         size = Size(size.width, end + top),
                         alpha = p,
@@ -1462,6 +1515,8 @@ fun DayCard(
     keyword: String = "",
     highlightTxIds: Set<String> = emptySet(),
     swipeState: SwipeActionsState? = null,
+    adjustmentsByTx: Map<String, List<Adjustment>> = emptyMap(),
+    onLinkRefund: ((Transaction) -> Unit)? = null,
     modifier: Modifier = Modifier,
     onMenuLifted: (Boolean) -> Unit = {},
 ) {
@@ -1581,6 +1636,8 @@ fun DayCard(
                         highlight = tx.id in highlightTxIds,
                         swipeState = swipeState,
                         onMenuLifted = onMenuLifted,
+                        adjustments = adjustmentsByTx[tx.id].orEmpty(),
+                        onLinkRefund = onLinkRefund?.let { cb -> { cb(tx) } },
                     )
                 }
             }
@@ -1625,9 +1682,13 @@ fun TransactionRow(
     highlight: Boolean = false,
     swipeState: SwipeActionsState? = null,
     onMenuLifted: (Boolean) -> Unit = {},
+    adjustments: List<Adjustment> = emptyList(),
+    onLinkRefund: (() -> Unit)? = null,
 ) {
     val c = Qz.colors
     val isTransfer = tx.type == "transfer"
+    val linkedRefund = remember(adjustments) { RefundMerge.linkedRefund(adjustments) }
+    val refundAmount = linkedRefund?.let { it.receivedAmount.coerceAtMost(it.amount).coerceAtLeast(0L) } ?: 0L
     val title = if (isTransfer) "转账" else category?.name ?: "未分类"
     val from = accountsById[tx.accountId]?.name
     val to = tx.toAccountId?.let { accountsById[it]?.name }
@@ -1636,6 +1697,10 @@ fun TransactionRow(
         if (tx.note.isNotBlank()) {
             if (isNotEmpty()) append(" · ")
             append(tx.note)
+        }
+        if (refundAmount > 0) {
+            if (isNotEmpty()) append(" · ")
+            append(RefundMerge.refundTagText(refundAmount))
         }
         if (tx.splits != null && tx.splits.size > 1) {
             if (isNotEmpty()) append(" · ")
@@ -1646,10 +1711,12 @@ fun TransactionRow(
     val hl = AppleStyle.highlight(c.dark)
     val titleText = remember(title, keyword, hl) { highlightMatches(title, keyword, hl) }
     val subtitleText = remember(subtitle, keyword, hl) { highlightMatches(subtitle, keyword, hl) }
+    // 关联退款合并：支出按净额（支出减退款）展示
+    val displayAmount = if (linkedRefund != null) LedgerMath.netAmount(tx, adjustments) else tx.amount
     val (rawAmount, amountColor) = when (tx.type) {
-        "income" -> Money.signedIncome(tx.amount) to c.income
-        "expense" -> Money.signedExpense(tx.amount) to c.ink
-        else -> "¥" + Money.formatCents(tx.amount) to c.ink2
+        "income" -> Money.signedIncome(displayAmount) to c.income
+        "expense" -> Money.signedExpense(displayAmount) to c.ink
+        else -> "¥" + Money.formatCents(displayAmount) to c.ink2
     }
     val amountText = remember(rawAmount, keyword, hl) { highlightMatches(rawAmount, keyword, hl) }
     // 新保存 / 撤销恢复：滑入 + 短暂高亮（约 1.5s 淡出）
@@ -1771,12 +1838,28 @@ fun TransactionRow(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        titleText,
-                        color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.heroAnchor(anchors.name),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            titleText,
+                            color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).heroAnchor(anchors.name),
+                        )
+                        if (linkedRefund != null) {
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                "退",
+                                color = hl,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(c.limeSoft)
+                                    .padding(horizontal = 3.5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
                     if (subtitle.isNotBlank()) {
                         Text(
                             subtitleText,
@@ -1809,6 +1892,23 @@ fun TransactionRow(
                         onClick()
                     },
                 )
+                if (onLinkRefund != null && linkedRefund == null && tx.type == "expense") {
+                    DropdownMenuItem(
+                        text = { Text("关联退款", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium) },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_ui_undo),
+                                contentDescription = null,
+                                tint = c.ink2,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            closeMenu()
+                            onLinkRefund()
+                        },
+                    )
+                }
                 if (onDelete != null) {
                     DropdownMenuItem(
                         text = { Text("删除", color = c.danger, fontSize = 14.sp, fontWeight = FontWeight.Medium) },

@@ -200,20 +200,52 @@ object LedgerStore {
         val categoryIds = categories.map { it.id }.toSet()
         val defaultAccount = accounts.first().id
 
-        val transactions = input.transactions
-            .filter { it.date.length == 10 && it.amount > 0 }
-            .filter { it.type == "expense" || it.type == "income" || it.type == "transfer" }
-            .map { tx ->
-                tx.copy(
-                    categoryId = tx.categoryId?.takeIf { it in categoryIds },
-                    accountId = tx.accountId.takeIf { it in accountIds } ?: defaultAccount,
-                    toAccountId = tx.toAccountId?.takeIf { it in accountIds },
-                    splits = tx.splits?.filter { it.categoryId in categoryIds && it.amount > 0 }
-                        ?.takeIf { it.isNotEmpty() },
-                )
-            }
+        fun validTx(tx: Transaction): Boolean =
+            tx.date.length == 10 && tx.amount > 0 &&
+                (tx.type == "expense" || tx.type == "income" || tx.type == "transfer")
+        fun normalizeTx(tx: Transaction): Transaction = tx.copy(
+            categoryId = tx.categoryId?.takeIf { it in categoryIds },
+            accountId = tx.accountId.takeIf { it in accountIds } ?: defaultAccount,
+            toAccountId = tx.toAccountId?.takeIf { it in accountIds },
+            splits = tx.splits?.filter { it.categoryId in categoryIds && it.amount > 0 }
+                ?.takeIf { it.isNotEmpty() },
+        )
 
-        val adjustments = input.adjustments.filter { it.transactionId.isNotBlank() && it.amount > 0 }
+        val transactions = input.transactions.filter(::validTx).map(::normalizeTx)
+        val knownTxIds = transactions.mapTo(HashSet()) { it.id }
+
+        // 退款/报销记录：关联退款（linkedTransaction 非空）额外校验父支出与嵌入的收入流水；
+        // 父支出已不存在时把原收入还原回流水列表，避免数据丢失
+        val adjustments = ArrayList<Adjustment>()
+        val restoredIncomes = ArrayList<Transaction>()
+        val linkedExpenses = HashSet<String>()
+        for (raw in input.adjustments) {
+            if (raw.transactionId.isBlank() || raw.amount <= 0) continue
+            val income = raw.linkedTransaction
+            if (income != null) {
+                if (!validTx(income) || income.type != "income") continue
+                val parent = transactions.firstOrNull { it.id == raw.transactionId && it.type == "expense" }
+                if (parent == null) {
+                    if (income.id.isNotBlank() && income.id !in knownTxIds) {
+                        restoredIncomes.add(normalizeTx(income))
+                        knownTxIds.add(income.id)
+                    }
+                    continue
+                }
+                if (!linkedExpenses.add(raw.transactionId)) continue
+                val normalizedIncome = normalizeTx(income)
+                adjustments.add(
+                    raw.copy(
+                        amount = normalizedIncome.amount,
+                        receivedAmount = normalizedIncome.amount,
+                        status = "received",
+                        linkedTransaction = normalizedIncome,
+                    ),
+                )
+            } else {
+                adjustments.add(raw)
+            }
+        }
         val subscriptions = input.subscriptions
             .filter { it.id.isNotBlank() && it.name.isNotBlank() }
             .map { sub ->
@@ -236,7 +268,7 @@ object LedgerStore {
 
         return LedgerData(
             version = 1,
-            transactions = transactions,
+            transactions = transactions + restoredIncomes,
             accounts = accounts,
             categories = categories,
             budgets = input.budgets.filter { it.categoryId.isNotBlank() && it.amount > 0 },
@@ -456,6 +488,11 @@ class AppPrefs(context: Context) {
     var dismissedDuplicateGroups: Set<String>
         get() = sp.getStringSet("dup_dismissed", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("dup_dismissed", value).apply()
+
+    /** 已忽略的「疑似退款」配对（expenseId|incomeId），忽略后不再重复提示 */
+    var ignoredRefundPairs: Set<String>
+        get() = sp.getStringSet("refund_ignored_pairs", emptySet())?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet("refund_ignored_pairs", value).apply()
 
     /** 应用内更新源：GitHub 仓库 owner/repo（公开 Releases），只存本机。未设置时用打包时内置的仓库 */
     var updateRepo: String

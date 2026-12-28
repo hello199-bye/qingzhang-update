@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -116,6 +118,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -123,6 +126,11 @@ import androidx.compose.ui.window.DialogProperties
 import com.koaidev.backdrop.Backdrop
 import com.xiaoman.ledger.domain.Dates
 import com.xiaoman.ledger.domain.Money
+
+/** 列表增删 / 重排动画规格：顶层单例，避免每次组合、每行动画都新建 tween / spring 对象 */
+internal val ItemFadeSpec: FiniteAnimationSpec<Float> = tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard)
+internal val ItemPlacementSpec: FiniteAnimationSpec<IntOffset> =
+    spring(dampingRatio = 0.9f, stiffness = 320f, visibilityThreshold = IntOffset.VisibilityThreshold)
 
 @Composable
 fun CircleIconButton(

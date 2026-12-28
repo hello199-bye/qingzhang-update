@@ -122,6 +122,7 @@ private fun TransactionsStatContent(
         }
     }
     val groups = remember(filtered, data.adjustments) { LedgerMath.groupByDay(filtered, data.adjustments) }
+    val adjustmentsByTx = remember(data.adjustments) { data.adjustments.groupBy { it.transactionId } }
     val visibleGroups = remember(groups, visibleCount) {
         if (groups.isEmpty()) groups
         else {
@@ -254,6 +255,7 @@ private fun TransactionsStatContent(
                         category = categoryId?.let { categoriesById[it] },
                         accountsById = accountsById,
                         onClick = { onEdit(tx) },
+                        adjustments = adjustmentsByTx[tx.id].orEmpty(),
                     )
                 }
             }

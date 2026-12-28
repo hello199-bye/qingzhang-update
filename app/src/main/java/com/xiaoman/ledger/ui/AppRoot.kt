@@ -500,6 +500,7 @@ fun AppRoot(
                             rootHaptic(QzHaptic.Heavy)
                         },
                         onOpenBudget = { overlay = QzOverlay.Page(QzPage.Budgets) },
+                        onLinkRefund = { expenseId, incomeId -> vm.linkRefund(expenseId, incomeId) },
                         recentSearches = recentSearches,
                         onRecordSearch = ::recordRecentSearch,
                         onClearRecentSearches = ::clearRecentSearches,
@@ -766,6 +767,8 @@ fun AppRoot(
                             },
                             onSaveAdjustment = { adjustment -> vm.saveAdjustment(adjustment) },
                             onDeleteAdjustment = { id -> vm.deleteAdjustment(id) },
+                            onLinkRefund = { expenseId, incomeId -> vm.linkRefund(expenseId, incomeId) },
+                            onUnlinkRefund = { expenseId -> vm.unlinkRefund(expenseId) },
                         )
                     }
                     is QzOverlay.SubEditor -> QzPageSheet(

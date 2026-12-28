@@ -37,10 +37,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaoman.ledger.data.Account
+import com.xiaoman.ledger.data.Adjustment
 import com.xiaoman.ledger.data.Category
 import com.xiaoman.ledger.data.Transaction
 import com.xiaoman.ledger.domain.Dates
+import com.xiaoman.ledger.domain.LedgerMath
 import com.xiaoman.ledger.domain.Money
+import com.xiaoman.ledger.domain.RefundMerge
 
 /** 搜索结果分组：按命中字段归类，每组内按日期与创建时间倒序 */
 internal data class SearchSection(val title: String, val transactions: List<Transaction>)
@@ -157,6 +160,7 @@ internal fun SearchResultsList(
     accountsById: Map<String, Account>,
     onEdit: (Transaction) -> Unit,
     modifier: Modifier = Modifier,
+    adjustmentsByTx: Map<String, List<Adjustment>> = emptyMap(),
 ) {
     val c = Qz.colors
     Column(modifier.fillMaxWidth()) {
@@ -180,6 +184,7 @@ internal fun SearchResultsList(
                         category = tx.categoryId?.let { categoriesById[it] }
                             ?: tx.splits?.firstOrNull()?.categoryId?.let { categoriesById[it] },
                         accountsById = accountsById,
+                        adjustments = adjustmentsByTx[tx.id].orEmpty(),
                         onClick = { onEdit(tx) },
                     )
                     if (idx != section.transactions.lastIndex) {
@@ -201,9 +206,13 @@ private fun SearchHitRow(
     category: Category?,
     accountsById: Map<String, Account>,
     onClick: () -> Unit,
+    adjustments: List<Adjustment> = emptyList(),
 ) {
     val c = Qz.colors
     val isTransfer = tx.type == "transfer"
+    val linkedRefund = RefundMerge.linkedRefund(adjustments)
+    val refundAmount = linkedRefund?.let { it.receivedAmount.coerceAtMost(it.amount).coerceAtLeast(0L) } ?: 0L
+    val displayAmount = if (linkedRefund != null) LedgerMath.netAmount(tx, adjustments) else tx.amount
     val title = if (isTransfer) "转账" else category?.name ?: "未分类"
     val from = accountsById[tx.accountId]?.name
     val to = tx.toAccountId?.let { accountsById[it]?.name }
@@ -215,11 +224,15 @@ private fun SearchHitRow(
             append(" · ").append(from)
         }
         if (tx.note.isNotBlank()) append(" · ").append(tx.note)
+        if (refundAmount > 0) {
+            if (isNotEmpty()) append(" · ")
+            append(RefundMerge.refundTagText(refundAmount))
+        }
     }
     val amount = when (tx.type) {
-        "income" -> Money.signedIncome(tx.amount)
-        "expense" -> Money.signedExpense(tx.amount)
-        else -> "¥" + Money.formatCents(tx.amount)
+        "income" -> Money.signedIncome(displayAmount)
+        "expense" -> Money.signedExpense(displayAmount)
+        else -> "¥" + Money.formatCents(displayAmount)
     }
     val (tileBg, tileInk) = AppleStyle.softTint(title.hashCode(), c.dark)
     val hl = AppleStyle.highlight(c.dark)

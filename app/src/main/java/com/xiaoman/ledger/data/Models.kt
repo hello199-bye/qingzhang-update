@@ -55,6 +55,12 @@ data class Adjustment(
     val note: String = "",
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
+    /**
+     * 「关联退款合并」的原始收入流水：非空表示这条 adjustment 来自关联退款，
+     * 原收入已从 transactions 移到这里隐藏（统计与余额由这条 adjustment 冲减支出），
+     * 取消关联 / 删除该 adjustment 时原收入会原样还原。
+     */
+    val linkedTransaction: Transaction? = null,
 )
 
 @Serializable
