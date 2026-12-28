@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
@@ -64,7 +65,9 @@ import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -79,6 +82,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -113,6 +117,7 @@ import androidx.compose.ui.semantics.semantics
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.xiaoman.ledger.R
 import com.xiaoman.ledger.data.Account
 import com.xiaoman.ledger.data.Category
@@ -173,6 +178,8 @@ fun HomeScreen(
     var detail by remember { mutableStateOf<DetailTarget?>(null) }
     val scope = rememberCoroutineScope()
     val swipeActions = remember { SwipeActionsState() }
+    // 换月 / 改筛选 / 搜索或视图切换时，收起仍展开的滑动操作行
+    LaunchedEffect(month, filter, searchOpen, calendarView, tabletTable) { swipeActions.close() }
     val monthSwipe = rememberMonthSwipeState(month, month < Dates.currentMonth(), onMonthChange)
 
     // 新增 / 撤销恢复的流水：滑入并短暂高亮（约 1.5s 淡出）
@@ -192,17 +199,8 @@ fun HomeScreen(
             }
         }
     }
-    // 左滑删除：先播放滑出动画再真正删除（撤销恢复后会自动滑回原位）
-    var removingTxId by remember { mutableStateOf<String?>(null) }
-    fun deleteWithMotion(tx: Transaction) {
-        if (removingTxId != null) return
-        removingTxId = tx.id
-        scope.launch {
-            delay(190)
-            onDelete(tx)
-            removingTxId = null
-        }
-    }
+    // 删除直接提交给账本：行内退场动画（淡出 + 左滑 + 高度收起）平滑消失，5 秒内可撤销恢复
+    fun deleteWithMotion(tx: Transaction) { onDelete(tx) }
 
     val categoriesById = remember(data.categories) { data.categories.associateBy { it.id } }
     val accountsById = remember(data.accounts) { data.accounts.associateBy { it.id } }
@@ -689,6 +687,12 @@ fun HomeScreen(
         val listState = rememberDockListState()
         val density = LocalDensity.current
         val overscroll = rememberOverscrollStretch()
+        // 列表滚动时收起已展开的滑动操作行
+        LaunchedEffect(listState) {
+            snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+                if (scrolling) swipeActions.close()
+            }
+        }
         // 列表上滑 0-96dp：核心总资产卡平滑收缩淡出，与顶部栏头像/标题收缩衔接，不硬切
         val heroCollapse = remember(listState, density) {
             derivedStateOf {
@@ -1540,26 +1544,44 @@ fun DayCard(
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.line.copy(alpha = 0.75f)))
         Spacer(Modifier.height(2.dp))
-        // 退出动画：已删除的流水短暂保留 200ms 播放滑出，再从列表移除
+        // 退场动画：已删除的流水短暂保留，原位播放「淡出 + 左滑 + 高度收起」，再从列表移除
         val displayTxs = remember {
             mutableStateListOf<Transaction>().apply { addAll(group.transactions) }
         }
+        val incomingIds = remember(group.transactions) {
+            HashSet<String>(group.transactions.size * 2).apply {
+                for (t in group.transactions) add(t.id)
+            }
+        }
         LaunchedEffect(group.transactions) {
             val incoming = group.transactions
-            val incomingIds = incoming.map { it.id }.toSet()
+            // 保持原有顺序：被删的行留在原位置播放退场，不跳到卡片末尾
             val gone = displayTxs.filter { it.id !in incomingIds }
-            val ordered = incoming + gone
-            if (ordered != displayTxs.toList()) {
-                displayTxs.clear()
-                displayTxs.addAll(ordered)
+            if (gone.isNotEmpty() || incoming.size != displayTxs.size) {
+                val ordered = ArrayList<Transaction>(incoming.size + gone.size)
+                ordered.addAll(incoming)
+                for (g in gone) {
+                    val oldIdx = displayTxs.indexOfFirst { it.id == g.id }
+                    var insertAt = 0
+                    for (j in 0 until oldIdx) if (displayTxs[j].id in incomingIds) insertAt++
+                    ordered.add(insertAt.coerceIn(0, ordered.size), g)
+                }
+                var same = ordered.size == displayTxs.size
+                if (same) {
+                    for (i in ordered.indices) if (ordered[i] != displayTxs[i]) { same = false; break }
+                }
+                if (!same) {
+                    displayTxs.clear()
+                    displayTxs.addAll(ordered)
+                }
             }
             if (gone.isNotEmpty()) {
-                delay(200)
+                delay(260)
                 displayTxs.removeAll { it.id !in incomingIds }
             }
         }
         displayTxs.forEachIndexed { index, tx ->
-            val present = group.transactions.any { it.id == tx.id }
+            val present = tx.id in incomingIds
             val primaryCategoryId = tx.splits?.firstOrNull()?.categoryId ?: tx.categoryId
             val category = primaryCategoryId?.let { categoriesById[it] }
             key(tx.id) {
@@ -1567,8 +1589,9 @@ fun DayCard(
                     visible = present,
                     enter = fadeIn(tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard)) +
                         slideInHorizontally(tween(240, easing = QzMotion.EaseEmphasized)) { it / 5 },
-                    exit = fadeOut(tween(130)) +
-                        slideOutHorizontally(tween(180, easing = QzMotion.EaseStandard)) { -it / 5 },
+                    exit = fadeOut(tween(120)) +
+                        slideOutHorizontally(tween(190, easing = QzMotion.EaseStandard)) { -it / 4 } +
+                        shrinkVertically(tween(240, easing = QzMotion.EaseStandard), shrinkTowards = Alignment.Top),
                 ) {
                     TransactionRow(
                         tx = tx,
@@ -1657,6 +1680,16 @@ fun TransactionRow(
             append("分 ${tx.splits.size} 类")
         }
     }
+    // 搜索命中高亮串按（文本, 关键词, 主题）缓存：滚动重组时不重复构建 AnnotatedString
+    val hl = AppleStyle.highlight(c.dark)
+    val titleText = remember(title, keyword, hl) { highlightMatches(title, keyword, hl) }
+    val subtitleText = remember(subtitle, keyword, hl) { highlightMatches(subtitle, keyword, hl) }
+    val (rawAmount, amountColor) = when (tx.type) {
+        "income" -> Money.signedIncome(tx.amount) to c.income
+        "expense" -> Money.signedExpense(tx.amount) to c.ink
+        else -> "¥" + Money.formatCents(tx.amount) to c.ink2
+    }
+    val amountText = remember(rawAmount, keyword, hl) { highlightMatches(rawAmount, keyword, hl) }
     // 新保存 / 撤销恢复：滑入 + 短暂高亮（约 1.5s 淡出）
     val enter = remember { Animatable(0f) }
     val glow = remember { Animatable(0f) }
@@ -1667,8 +1700,9 @@ fun TransactionRow(
             glow.snapTo(1f)
             glow.animateTo(0f, tween(1100, delayMillis = 350, easing = QzMotion.EaseStandard))
         } else {
-            enter.snapTo(0f)
-            glow.snapTo(0f)
+            // 常态不写快照（值本就为 0 时也跳过 snapTo）
+            if (enter.value != 0f) enter.snapTo(0f)
+            if (glow.value != 0f) glow.snapTo(0f)
         }
     }
     // 共享元素来源：图标 / 名称 / 金额在窗口中的位置，打开编辑弹层时从卡片位置过渡。
@@ -1676,7 +1710,31 @@ fun TransactionRow(
     val hero = LocalSharedHero.current
     val anchors = remember { HeroAnchors() }
     var menu by remember { mutableStateOf(false) }
-    LaunchedEffect(menu) { onMenuLifted(menu) }
+    // 按压回弹 / 长按抬起：只在真正按下、打开菜单时才用行级 scope 启动弹簧，静止时零常驻动画协程
+    val scope = rememberCoroutineScope()
+    val motion = LocalMotionEnabled.current
+    val press = rememberRowPressState(scope)
+    val lift = remember { Animatable(0f) }
+    // 只有真正弹出长按菜单时才通知父级（此前每行都常驻一个 LaunchedEffect，即便默认空实现）
+    if (menu) {
+        DisposableEffect(Unit) {
+            onMenuLifted(true)
+            onDispose { onMenuLifted(false) }
+        }
+    }
+    fun openMenu() {
+        menu = true
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (motion) lift.animateTo(1f, QzMotion.SpringMicro) else lift.snapTo(1f)
+        }
+    }
+    fun closeMenu() {
+        if (!menu) return
+        menu = false
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (motion) lift.animateTo(0f, QzMotion.SpringMicro) else lift.snapTo(0f)
+        }
+    }
     fun captureHero() {
         hero.capture(anchors.read())
     }
@@ -1685,11 +1743,21 @@ fun TransactionRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .liftWhen(menu)
+                    .zIndex(if (menu) 5f else 0f)
                     .graphicsLayer {
+                        // 同一图层合并「按压缩放 + 长按抬起 + 入场滑入」：只重绘不重排
+                        val l = lift.value
+                        val p = press.progress.value
+                        val sc = (1f - (1f - QzMotion.PressScale) * p) * (1f + 0.03f * l)
+                        scaleX = sc
+                        scaleY = sc
                         val e = enter.value
                         translationX = e * 26.dp.toPx()
+                        translationY = -2.dp.toPx() * l
                         alpha = 1f - 0.45f * e
+                        shadowElevation = 14.dp.toPx() * l
+                        shape = RoundedCornerShape(16.dp)
+                        clip = false
                     }
                     .drawBehind {
                         val a = glow.value
@@ -1708,14 +1776,19 @@ fun TransactionRow(
                         }
                     }
                     .clip(RoundedCornerShape(14.dp))
-                    .tapOrLongPress(
-                        haptic = QzHaptic.Tick,
+                    .qzRowPress(
+                        state = press,
                         onClick = {
-                            captureHero()
-                            onClick()
+                            // 有行处于滑动展开状态时，点任意行只收起，不进入编辑
+                            if (swipeState?.openId != null) {
+                                swipeState?.close()
+                            } else {
+                                captureHero()
+                                onClick()
+                            }
                         },
                         onLongClick = if (onDelete != null) {
-                            { menu = true }
+                            { if (swipeState?.openId != null) swipeState?.close() else openMenu() }
                         } else null,
                     )
                     .padding(vertical = 7.dp),
@@ -1736,17 +1809,16 @@ fun TransactionRow(
                     )
                 }
                 Spacer(Modifier.width(10.dp))
-                val hl = AppleStyle.highlight(c.dark)
                 Column(Modifier.weight(1f)) {
                     Text(
-                        highlightMatches(title, keyword, hl),
+                        titleText,
                         color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.heroAnchor(anchors.name),
                     )
                     if (subtitle.isNotBlank()) {
                         Text(
-                            highlightMatches(subtitle, keyword, hl),
+                            subtitleText,
                             color = c.ink3, fontSize = 11.5.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
@@ -1754,29 +1826,24 @@ fun TransactionRow(
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    val (text, color) = when (tx.type) {
-                        "income" -> Money.signedIncome(tx.amount) to c.income
-                        "expense" -> Money.signedExpense(tx.amount) to c.ink
-                        else -> "¥" + Money.formatCents(tx.amount) to c.ink2
-                    }
                     Text(
-                        highlightMatches(text, keyword, hl),
-                        color = color, fontSize = 14.5.sp, fontWeight = FontWeight.Bold,
+                        amountText,
+                        color = amountColor, fontSize = 14.5.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.heroAnchor(anchors.amount),
                     )
                 }
             }
-            // 长按操作菜单：编辑 / 删除（震动在 tapOrLongPress 内触发一次）
+            // 长按操作菜单：编辑 / 删除（震动在 qzRowPress 内触发一次）
             DropdownMenu(
                 expanded = menu,
-                onDismissRequest = { menu = false },
+                onDismissRequest = { closeMenu() },
                 containerColor = c.sheet,
             ) {
                 DropdownMenuItem(
                     text = { Text("编辑", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium) },
                     leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = c.ink2, modifier = Modifier.size(18.dp)) },
                     onClick = {
-                        menu = false
+                        closeMenu()
                         captureHero()
                         onClick()
                     },
@@ -1786,7 +1853,7 @@ fun TransactionRow(
                         text = { Text("删除", color = c.danger, fontSize = 14.sp, fontWeight = FontWeight.Medium) },
                         leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = c.danger, modifier = Modifier.size(18.dp)) },
                         onClick = {
-                            menu = false
+                            closeMenu()
                             onDelete()
                         },
                     )

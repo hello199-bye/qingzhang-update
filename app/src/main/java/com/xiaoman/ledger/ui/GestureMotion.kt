@@ -8,19 +8,25 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +44,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +57,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -58,6 +66,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
@@ -66,6 +77,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.xiaoman.ledger.domain.Dates
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -101,53 +114,333 @@ fun rememberQzHaptic(): (QzHaptic) -> Unit {
     }
 }
 
-/* ---------------- 点击 + 长按（带按压回弹与震动） ---------------- */
+/* ---------------- 轻量行按压：点击 / 长按 + 按压进度（无常驻收集器 / 动画协程） ---------------- */
+
+/**
+ * 行按压进度（0..1）：只在真正按下时由 [qzRowPress] 在行级 scope 上驱动一根弹簧，
+ * 静止时不占用任何收集器或动画协程；调用方在 graphicsLayer / drawBehind 里读取 [progress]，
+ * 按压动画全程只重绘、不重组。
+ */
+@Stable
+class RowPressState internal constructor() {
+    internal val progress = Animatable(0f)
+    internal var scope: CoroutineScope? = null
+    internal var motion: Boolean = true
+}
 
 @Composable
-fun Modifier.tapOrLongPress(
-    enabled: Boolean = true,
-    haptic: QzHaptic = QzHaptic.Tick,
+fun rememberRowPressState(scope: CoroutineScope = rememberCoroutineScope()): RowPressState {
+    val motion = LocalMotionEnabled.current
+    return remember { RowPressState() }.also {
+        it.scope = scope
+        it.motion = motion
+    }
+}
+
+/**
+ * 替代「clickable / combinedClickable + collectIsPressedAsState + animateFloatAsState」的轻量行点击：
+ * - 用 detectTapGestures 同时处理点击 / 长按 / 按压进度，每行只保留手势本身那一个协程；
+ * - 按下的弹簧用 UNDISPATCHED 同步启动（不丢首帧），松手、被外层滑动删除接管或滑出边界时
+ *   在 finally 里回弹，长按弹出菜单后也不会残留缩小态；
+ * - 横向滑动被父级 SwipeActionRow 消费事件时 detectTapGestures 自动取消点击，不会误触发；
+ * - 触感 / 回调都取最新值，语义层保留无障碍点击与长按入口。
+ */
+@Composable
+fun Modifier.qzRowPress(
+    state: RowPressState,
     onClick: () -> Unit,
+    haptic: QzHaptic? = QzHaptic.Tick,
+    enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
+    longPressHaptic: QzHaptic = QzHaptic.Heavy,
 ): Modifier {
     val haptics = LocalHapticsEnabled.current
     val feedback = LocalHapticFeedback.current
-    val interaction = remember { MutableInteractionSource() }
+    val enabledState by rememberUpdatedState(enabled)
+    val clickState by rememberUpdatedState(onClick)
+    val longState by rememberUpdatedState(onLongClick)
+    val hapticState by rememberUpdatedState(haptic)
+    val longHapticState by rememberUpdatedState(longPressHaptic)
+    // 组合期只读普通值（不订阅 rememberUpdatedState 的 State，避免回调换实例时白白重组）
+    val hasLongClick = onLongClick != null
     return this
-        .pressFeedback(interaction, QzMotion.PressScale, enabled = enabled)
-        .combinedClickable(
-            interactionSource = interaction,
-            indication = null,
-            enabled = enabled,
-            onLongClick = onLongClick?.let {
-                {
-                    if (haptics) feedback.performHapticFeedback(QzHaptic.Heavy.type())
-                    it()
+        .semantics {
+            onClick {
+                if (enabledState) {
+                    clickState()
+                    true
+                } else false
+            }
+            if (hasLongClick) {
+                onLongClick {
+                    if (enabledState) {
+                        longState?.invoke()
+                        true
+                    } else false
                 }
-            },
-            onClick = {
-                if (enabled && haptics) feedback.performHapticFeedback(haptic.type())
-                onClick()
-            },
-        )
+            }
+        }
+        .pointerInput(state) {
+            fun launchPress(target: Float) {
+                val s = state.scope ?: return
+                s.launch(start = CoroutineStart.UNDISPATCHED) {
+                    if (state.motion) state.progress.animateTo(target, QzMotion.SpringPress)
+                    else state.progress.snapTo(target)
+                }
+            }
+            detectTapGestures(
+                onPress = {
+                    if (enabledState) launchPress(1f)
+                    try {
+                        tryAwaitRelease()
+                    } finally {
+                        launchPress(0f)
+                    }
+                },
+                onLongPress = {
+                    if (enabledState && longState != null) {
+                        if (haptics) feedback.performHapticFeedback(longHapticState.type())
+                        longState?.invoke()
+                    }
+                },
+                onTap = {
+                    if (enabledState) {
+                        val h = hapticState
+                        if (h != null && haptics) feedback.performHapticFeedback(h.type())
+                        clickState()
+                    }
+                },
+            )
+        }
 }
 
 /* ---------------- 滑动操作：左滑删除 / 右滑编辑 ---------------- */
 
+@Stable
 class SwipeActionsState {
-    var openId by mutableStateOf<String?>(null)
+    /** 当前展开行的 id（普通字段：只在点击 / 手势里读取，不进快照，开合不触发任何组合） */
+    var openId: String? = null
+        private set
+
+    /** 当前展开方向：1 = 右滑露出「编辑」（左侧），-1 = 左滑露出「删除」（右侧），0 = 未展开 */
+    var openSide: Int = 0
+        private set
+
+    /** 已挂载的可见行运行时：开合直接调用对应行吸附，不给每个可见行挂常驻 snapshotFlow */
+    private val runtimes = HashMap<String, SwipeRowRuntime>()
+
+    internal fun attach(id: String, runtime: SwipeRowRuntime) {
+        runtimes[id] = runtime
+        // 行重新进入组合时若正处于展开态（如滚回屏幕），直接落位
+        if (openId == id && openSide != 0) {
+            runtime.offset = if (openSide > 0) runtime.actionWPx else -runtime.actionWPx
+        } else if (runtime.offset != 0f) {
+            runtime.offset = 0f
+        }
+    }
+
+    internal fun detach(id: String, runtime: SwipeRowRuntime) {
+        if (runtimes[id] === runtime) runtimes.remove(id)
+        if (openId == id) {
+            openId = null
+            openSide = 0
+        }
+    }
+
+    fun open(id: String, side: Int) = markOpen(id, side, null)
+
+    /** 记账式展开：只更新状态并收起别的行，不启动本行吸附（留给调用方带速度吸附） */
+    internal fun markOpen(id: String, side: Int, skip: SwipeRowRuntime?) {
+        val prev = openId
+        openId = id
+        openSide = side
+        if (prev != null && prev != id) runtimes[prev]?.settleTo(0f)
+        val rt = runtimes[id]
+        if (rt != null && rt !== skip) rt.settleTo(if (side > 0) rt.actionWPx else -rt.actionWPx)
+    }
+
+    fun close() = markClosed(null)
+
+    internal fun markClosed(skip: SwipeRowRuntime?) {
+        val prev = openId
+        if (prev == null && openSide == 0) return
+        openId = null
+        openSide = 0
+        if (prev != null) {
+            val rt = runtimes[prev]
+            if (rt != null && rt !== skip) rt.settleTo(0f)
+        }
+    }
 }
+
+/**
+ * 单行滑动操作的运动状态（普通字段 + 一个只在绘制阶段读取的 offset）：
+ * - 拖动时直接写 [offset]，只有 graphicsLayer 在绘制阶段读它 → 拖动 / 回弹全程零重组；
+ * - 松手 / 外部收起时由 [settle] 用带初速度的弹簧吸附（UNDISPATCHED 立即起动画，不丢首帧），
+ *   新的吸附会取消上一次，避免两段动画打架；
+ * - [actionWPx] / [scope] / [spec] 是组合期写入的普通字段，供 [SwipeActionsState] 直接驱动吸附。
+ */
+internal class SwipeRowRuntime {
+    var offset by mutableFloatStateOf(0f)
+    var dragging: Boolean = false
+    var actionWPx: Float = 0f
+    var scope: CoroutineScope? = null
+    var spec: AnimationSpec<Float> = SwipeSettleSpring
+    internal var settleJob: Job? = null
+    internal var animTarget: Float = Float.NaN
+
+    fun cancelSettle() {
+        settleJob?.cancel()
+        settleJob = null
+        animTarget = Float.NaN
+    }
+
+    fun settleTo(target: Float) {
+        val s = scope ?: return
+        settle(target, 0f, spec, s)
+    }
+
+    fun settle(target: Float, velocity: Float, spec: AnimationSpec<Float>, scope: CoroutineScope) {
+        // 已经在朝同一个目标吸附（松手动画刚启动、状态同步又跟到）时不重启，避免回顿一下
+        if (settleJob?.isActive == true && animTarget == target) return
+        settleJob?.cancel()
+        if (offset == target && abs(velocity) < 1f) {
+            settleJob = null
+            animTarget = Float.NaN
+            return
+        }
+        animTarget = target
+        // UNDISPATCHED：在松手事件里同步启动弹簧，不等下一轮调度，手感不迟一拍
+        settleJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            animate(
+                initialValue = offset,
+                targetValue = target,
+                initialVelocity = velocity,
+                animationSpec = spec,
+            ) { value, _ -> offset = value }
+            offset = target
+            animTarget = Float.NaN
+        }
+    }
+}
+
+/** 滑动操作胶囊的吸附弹簧：比全局 SpringGentle 更硬，松手后约 200ms 落位，跟手且不拖泥带水 */
+internal val SwipeSettleSpring: AnimationSpec<Float> =
+    spring<Float>(dampingRatio = 0.9f, stiffness = 640f, visibilityThreshold = 0.5f)
+
+/** 拖动手势的方向锁兜底阈值（实际优先用系统 touchSlop，保证先于列表滚动决定方向） */
+internal val SwipeSlop = 7.dp
+
+/** 已在操作区外再滑时的阻力系数（橡皮筋） */
+internal const val SWIPE_OVERDRAG = 0.18f
+/** 松手判定展开的速度阈值（px/s） */
+internal const val SWIPE_FLING_PX = 750f
+/** 吸附时传给弹簧的初速度上限（px/s），避免甩太猛冲过头 */
+internal const val SWIPE_MAX_VELOCITY = 2400f
+/** 展开阈值：滑开操作区宽度的 42% 即吸附展开 */
+internal const val SWIPE_OPEN_FRACTION = 0.42f
 
 val LocalSwipeActions = androidx.compose.runtime.compositionLocalOf<SwipeActionsState?> { null }
 
 /**
- * 流水行滑动操作：左滑露出删除、右滑露出编辑；滑动距离与操作区宽度联动，
- * 越过阈值时图标放大并轻震一次；松手触发动作或弹簧回弹；滑动时其他已展开行自动收起。
+ * 苹果风滑动操作胶囊：圆角实色胶囊 + 白色图标与文字（深色下「编辑」为白底深墨字），
+ * 四周内缩 3dp 与行做同心圆角；按压回弹 + 触感。手机端左滑删除 / 右滑编辑与平板端左滑删除共用。
+ * 轻量实现：复用行级 scope，不额外 rememberCoroutineScope；不挂 collectIsPressedAsState /
+ * animateFloatAsState（每颗省 2 个常驻协程），按压只在真正按下时才启动弹簧；胶囊常驻列表行背后，
+ * 靠透明度显隐，[guard] 在松手瞬间校验是否真的可点。
+ */
+@Composable
+internal fun SwipeActionPill(
+    icon: ImageVector,
+    label: String,
+    container: Color,
+    content: Color,
+    scope: CoroutineScope,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    hapticType: HapticFeedbackType = HapticFeedbackType.TextHandleMove,
+    guard: () -> Boolean = { true },
+) {
+    val haptics = LocalHapticsEnabled.current
+    val feedback = LocalHapticFeedback.current
+    val motion = LocalMotionEnabled.current
+    val pressScale = remember { Animatable(1f) }
+    val guardState by rememberUpdatedState(guard)
+    val clickState by rememberUpdatedState(onClick)
+    val hapticState by rememberUpdatedState(hapticType)
+    val enabledState by rememberUpdatedState(enabled)
+    Box(
+        modifier
+            .padding(3.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .graphicsLayer {
+                scaleX = pressScale.value
+                scaleY = pressScale.value
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        fun launchScale(target: Float) {
+                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                if (motion) pressScale.animateTo(target, QzMotion.SpringPress)
+                                else pressScale.snapTo(target)
+                            }
+                        }
+                        if (enabledState) launchScale(QzMotion.PressScale)
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            launchScale(1f)
+                        }
+                    },
+                    onTap = {
+                        // 胶囊常驻背后、靠透明度显隐：只有真正滑开对应方向时才响应点击与触感
+                        if (enabledState && guardState()) {
+                            if (haptics) feedback.performHapticFeedback(hapticState)
+                            clickState()
+                        }
+                    },
+                )
+            }
+            .background(container),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(label, color = content, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+/** 操作胶囊随露出程度淡入 + 轻微放大（只在绘制阶段执行，不触发组合） */
+private fun Modifier.swipePillReveal(runtime: SwipeRowRuntime, actionWPx: Float, towardPositive: Boolean): Modifier =
+    graphicsLayer {
+        val raw = if (towardPositive) runtime.offset else -runtime.offset
+        val t = (raw / actionWPx).coerceIn(0f, 1f)
+        alpha = (t * 1.6f).coerceIn(0f, 1f)
+        val sc = 0.86f + 0.14f * t
+        scaleX = sc
+        scaleY = sc
+    }
+
+/**
+ * 手机端流水行滑动操作（苹果风，性能优化版）：
+ * - 左滑露出红色「删除」胶囊、右滑露出「编辑」胶囊；松手按 42% 阈值或甩动速度吸附展开，
+ *   展开后点按胶囊执行操作；点行内容 / 滚动列表 / 切换筛选月份都会收起；
+ * - 两个胶囊常驻背后，透明度 / 缩放只由 offset 在绘制阶段驱动：拖动跨过 0 不再临时组合组件，起手不卡帧；
+ * - 开合由 [SwipeActionsState] 通过 runtime 注册表直接驱动本行吸附：不读组合状态、不开
+ *   snapshotFlow 收集器，开关或拖动任意一行都不会让其他可见行被唤醒 / 重组；
+ * - 松手用 UNDISPATCHED 立即启动带手指速度的弹簧，不等下一轮调度；拖动松手都用同一帧的当前位移。
  */
 @Composable
 fun SwipeActionRow(
     id: String,
-    state: SwipeActionsState?,
+    state: SwipeActionsState,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -155,150 +448,187 @@ fun SwipeActionRow(
 ) {
     val c = Qz.colors
     val density = LocalDensity.current
-    val actionW = with(density) { 76.dp.toPx() }
-    val slop = with(density) { 10.dp.toPx() }
+    val actionW = 92.dp
+    val actionWPx = with(density) { actionW.toPx() }
     val motion = LocalMotionEnabled.current
-    val scope = rememberCoroutineScope()
     val haptic = rememberQzHaptic()
-    var offset by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val runtime = remember { SwipeRowRuntime() }
     val curEdit by rememberUpdatedState(onEdit)
     val curDelete by rememberUpdatedState(onDelete)
-    var armed by remember { mutableIntStateOf(0) }
-    val springSpec: AnimationSpec<Float> = if (motion) QzMotion.SpringGentle else snap()
+    val spec = remember(motion) { if (motion) SwipeSettleSpring else snap<Float>() }
 
-    // 其他行开始滑动 / 展开时，已展开的行自动收起
-    LaunchedEffect(state?.openId) {
-        if (state?.openId != id && offset != 0f) {
-            armed = 0
-            animate(offset, 0f, animationSpec = springSpec) { v, _ -> offset = v }
+    // 配置写普通字段（不进快照），供状态直接驱动本行吸附
+    runtime.actionWPx = actionWPx
+    runtime.scope = scope
+    runtime.spec = spec
+    // 挂载到共享状态：开合由状态直接调用本行 runtime 吸附（普通方法调用，不订阅快照）。
+    // 不再给每个可见行挂常驻 snapshotFlow：任意行拖动每帧写 offset 都不会唤醒其他行。
+    DisposableEffect(state, id) {
+        state.attach(id, runtime)
+        onDispose {
+            runtime.cancelSettle()
+            if (runtime.dragging) MonthSwipeGate.active = false
+            state.detach(id, runtime)
         }
     }
 
-    // 是否已滑出操作区：只在跨越阈值时翻转的派生状态，拖动过程中不触发重组；
-    // 位移与进度只在 draw / graphicsLayer 里读取，滑动一笔流水时不重组整行内容
-    val showEdit by remember { derivedStateOf { offset > 0.5f } }
-    val showDelete by remember { derivedStateOf { offset < -0.5f } }
+    val shape = remember { RoundedCornerShape(14.dp) }
+
+    // 外层不再套 clip(shape)：行内容自带圆角底、胶囊自身有 11dp 圆角并内缩 3dp，少一个裁剪图层
     Box(modifier) {
-        // 背景操作区：左侧（右滑露出）编辑，右侧（左滑露出）删除
-        Box(Modifier.matchParentSize().drawBehind {
-            val cur = offset
-            if (cur > 0.5f) {
-                drawRoundRect(color = (if (c.dark) c.lime else QzFixed.LimeInk).copy(alpha = 0.92f), cornerRadius = CornerRadius(14.dp.toPx()))
-                drawRoundRect(
-                    color = if (c.dark) c.limeStrong else QzFixed.LimeInk,
-                    topLeft = Offset(0f, 0f),
-                    size = Size(minOf(cur, size.width), size.height),
-                    cornerRadius = CornerRadius(14.dp.toPx()),
-                )
-            } else if (cur < -0.5f) {
-                drawRoundRect(color = c.danger.copy(alpha = 0.92f), cornerRadius = CornerRadius(14.dp.toPx()))
-                drawRoundRect(
-                    color = c.danger,
-                    topLeft = Offset(size.width + cur, 0f),
-                    size = Size(-cur, size.height),
-                    cornerRadius = CornerRadius(14.dp.toPx()),
-                )
-            }
-        }) {
-            Box(Modifier.align(Alignment.CenterStart).padding(start = 14.dp).size(44.dp), contentAlignment = Alignment.Center) {
-                if (showEdit) {
-                    Icon(
-                        Icons.Rounded.Edit,
-                        contentDescription = "编辑",
-                        tint = if (c.dark) QzFixed.LimeInk else Color.White,
-                        modifier = Modifier
-                            .graphicsLayer {
-                                val frac = (abs(offset) / actionW).coerceIn(0f, 1f)
-                                val s = 0.85f + 0.35f * frac + if (armed == 1) 0.12f else 0f
-                                scaleX = s
-                                scaleY = s
-                            }
-                            .size(22.dp),
-                    )
-                }
-            }
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 14.dp).size(44.dp), contentAlignment = Alignment.Center) {
-                if (showDelete) {
-                    Icon(
-                        Icons.Rounded.DeleteOutline,
-                        contentDescription = "删除",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .graphicsLayer {
-                                val frac = (abs(offset) / actionW).coerceIn(0f, 1f)
-                                val s = 0.85f + 0.35f * frac + if (armed == -1) 0.12f else 0f
-                                scaleX = s
-                                scaleY = s
-                            }
-                            .size(22.dp),
-                    )
-                }
-            }
+        // 背景操作区：左侧（右滑露出）编辑、右侧（左滑露出）删除；常驻组合，靠绘制层透明度显隐
+        Box(Modifier.matchParentSize()) {
+            SwipeActionPill(
+                icon = Icons.Rounded.Edit,
+                label = "编辑",
+                container = if (c.dark) c.lime else QzFixed.LimeInk,
+                content = if (c.dark) QzFixed.LimeInk else Color.White,
+                hapticType = HapticFeedbackType.Confirm,
+                scope = scope,
+                onClick = {
+                    state.close()
+                    curEdit()
+                },
+                guard = { state.openId == id && state.openSide == 1 },
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(actionW)
+                    .fillMaxHeight()
+                    .swipePillReveal(runtime, actionWPx, towardPositive = true),
+            )
+            SwipeActionPill(
+                icon = Icons.Rounded.DeleteOutline,
+                label = "删除",
+                container = c.danger,
+                content = Color.White,
+                hapticType = QzHaptic.Warning.type(),
+                scope = scope,
+                onClick = curDelete,
+                guard = { state.openId == id && state.openSide == -1 },
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(actionW)
+                    .fillMaxHeight()
+                    .swipePillReveal(runtime, actionWPx, towardPositive = false),
+            )
         }
         Box(
             Modifier
-                .graphicsLayer { translationX = offset }
-                .pointerInput(id, motion) {
+                .fillMaxWidth()
+                .graphicsLayer { translationX = runtime.offset }
+                .background(c.sheet, shape)
+                .pointerInput(id) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val tracker = VelocityTracker()
-                        val startOff = offset
+                        val wasOpen = state.openId == id
+                        val prevSide = state.openSide
+                        var startOff = 0f
                         var totalX = 0f
                         var totalY = 0f
                         var horizontal = false
                         var decided = false
+                        var dragStarted = false
                         var lastArmed = 0
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            val dx = change.position.x - change.previousPosition.x
-                            val dy = change.position.y - change.previousPosition.y
-                            totalX += dx
-                            totalY += dy
-                            if (!decided && (abs(totalX) > slop || abs(totalY) > slop)) {
-                                decided = true
-                                horizontal = abs(totalX) > abs(totalY) * 1.25f
-                                if (horizontal) state?.openId = id
+                        var completed = false
+                        // 与系统滚动同一触摸阈值：本行在子级先拿到 Main 事件，横滑时先决定并消费，列表抢不走
+                        val slop = viewConfiguration.touchSlop
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                val dx = change.position.x - change.previousPosition.x
+                                val dy = change.position.y - change.previousPosition.y
+                                totalX += dx
+                                totalY += dy
+                                if (!decided) {
+                                    // 列表纵向滚动 / 页面横滑等其他手势已经接管本事件 → 本行立即让位，
+                                    // 同时立刻收起已展开的行（不等 isScrollInProgress 的快照回调，跟手收起）
+                                    if (change.isConsumed) {
+                                        state.close()
+                                        break
+                                    }
+                                    if (abs(totalX) > slop || abs(totalY) > slop) {
+                                        decided = true
+                                        horizontal = abs(totalX) >= abs(totalY) * 1.1f
+                                        if (!horizontal) {
+                                            state.close()
+                                            break
+                                        }
+                                        dragStarted = true
+                                        // 回弹中途再次接住时从当前实际位置续拖；并扣掉判定前的 slop 位移，
+                                        // 锁定横向的这一帧位移仍为 0（零跳变起手，紧贴手指）
+                                        runtime.cancelSettle()
+                                        startOff = runtime.offset - totalX
+                                        runtime.dragging = true
+                                        MonthSwipeGate.active = true
+                                        // 开始滑本行时先收起其他已展开的行（对方 runtime 直接回弹，不重组本行）
+                                        if (state.openId != id) state.close()
+                                    }
+                                }
+                                if (horizontal) {
+                                    change.consume()
+                                    tracker.addPosition(change.uptimeMillis, Offset(totalX, 0f))
+                                    var raw = startOff + totalX
+                                    // 超过操作区宽度后加阻力
+                                    raw = when {
+                                        raw > actionWPx -> actionWPx + (raw - actionWPx) * SWIPE_OVERDRAG
+                                        raw < -actionWPx -> -actionWPx + (raw + actionWPx) * SWIPE_OVERDRAG
+                                        else -> raw
+                                    }
+                                    val nextArmed = when {
+                                        raw > actionWPx * SWIPE_OPEN_FRACTION -> 1
+                                        raw < -actionWPx * SWIPE_OPEN_FRACTION -> -1
+                                        else -> 0
+                                    }
+                                    if (nextArmed != lastArmed && nextArmed != 0) haptic(QzHaptic.Tick)
+                                    lastArmed = nextArmed
+                                    runtime.offset = raw
+                                }
                             }
                             if (horizontal) {
-                                change.consume()
-                                tracker.addPosition(change.uptimeMillis, Offset(totalX, 0f))
-                                var raw = startOff + totalX
-                                // 超过操作区宽度后加阻力
-                                raw = when {
-                                    raw > actionW -> actionW + (raw - actionW) * 0.18f
-                                    raw < -actionW -> -actionW + (raw + actionW) * 0.18f
-                                    else -> raw
-                                }
-                                val nextArmed = when {
-                                    raw > actionW * 0.56f -> 1
-                                    raw < -actionW * 0.56f -> -1
+                                val vx = tracker.calculateVelocity().x
+                                val cur = runtime.offset
+                                val threshold = actionWPx * SWIPE_OPEN_FRACTION
+                                val nextSide = when {
+                                    // 已展开时拖回阈值内或反向轻甩：收起
+                                    wasOpen && prevSide > 0 && (cur < threshold || vx < -SWIPE_FLING_PX) -> 0
+                                    wasOpen && prevSide < 0 && (cur > -threshold || vx > SWIPE_FLING_PX) -> 0
+                                    cur > threshold || (cur > 0f && vx > SWIPE_FLING_PX) -> 1
+                                    cur < -threshold || (cur < 0f && vx < -SWIPE_FLING_PX) -> -1
+                                    wasOpen -> prevSide
                                     else -> 0
                                 }
-                                if (nextArmed != lastArmed && nextArmed != 0) haptic(QzHaptic.Tick)
-                                lastArmed = nextArmed
-                                armed = nextArmed
-                                offset = if (motion) raw else if (nextArmed != 0) nextArmed * actionW else 0f
+                                val target = when (nextSide) {
+                                    1 -> actionWPx
+                                    -1 -> -actionWPx
+                                    else -> 0f
+                                }
+                                runtime.dragging = false
+                                // 状态只记账、不自己启动吸附，把手指速度留给下面带初速度的弹簧
+                                if (nextSide == 0) state.markClosed(runtime)
+                                else state.markOpen(id, nextSide, runtime)
+                                // 与最终方向同向的甩动速度交给弹簧当初速度，松手不回顿
+                                val v0 = if (target == 0f || target * cur > 0f) vx.coerceIn(-SWIPE_MAX_VELOCITY, SWIPE_MAX_VELOCITY) else 0f
+                                runtime.settle(target, v0, spec, scope)
+                                completed = true
                             }
-                        }
-                        if (horizontal) {
-                            val vx = tracker.calculateVelocity().x
-                            val curOff = offset
-                            val goEdit = (armed == 1 || vx > 900f) && curOff > 0
-                            val goDelete = (armed == -1 || vx < -900f) && curOff < 0
-                            if (state?.openId == id) state.openId = null
-                            scope.launch { animate(offset, 0f, animationSpec = springSpec) { v, _ -> offset = v } }
-                            if (goEdit) {
-                                haptic(QzHaptic.Confirm)
-                                armed = 0
-                                curEdit()
-                            } else if (goDelete) {
-                                haptic(QzHaptic.Warning)
-                                armed = 0
-                                curDelete()
-                            } else {
-                                armed = 0
+                        } finally {
+                            if (dragStarted) {
+                                MonthSwipeGate.active = false
+                                runtime.dragging = false
+                            }
+                            if (horizontal && !completed) {
+                                // 手势被打断：回到拖动前的展开态
+                                val target = when {
+                                    !wasOpen -> 0f
+                                    prevSide > 0 -> actionWPx
+                                    else -> -actionWPx
+                                }
+                                if (wasOpen) state.markOpen(id, prevSide, runtime) else state.markClosed(runtime)
+                                runtime.settle(target, 0f, spec, scope)
                             }
                         }
                     }
@@ -313,7 +643,8 @@ fun SwipeActionRow(
 
 /** 图表 scrub、列表左滑删除等子手势横向拖动进行中的信号：页面横滑据此让位 */
 object MonthSwipeGate {
-    var active by mutableStateOf(false)
+    /** 主线程读写即可；普通字段、不写快照：拖动每帧不产生额外的快照通知 */
+    var active: Boolean = false
 }
 
 class MonthSwipeState internal constructor() {
@@ -577,28 +908,6 @@ fun BreathingDots(modifier: Modifier = Modifier, tint: Color = Qz.colors.limeDee
             )
         }
     }
-}
-
-/** 长按抬起：菜单打开时轻微放大 + 阴影加深 + 上移（只动图层/阴影绘制） */
-@Composable
-fun Modifier.liftWhen(active: Boolean, lift: Float = 1f): Modifier {
-    val motion = LocalMotionEnabled.current
-    val v by animateFloatAsState(
-        targetValue = if (active) 1f else 0f,
-        animationSpec = if (motion) QzMotion.SpringMicro else snap(),
-        label = "lift",
-    )
-    return this
-        .zIndex(if (v > 0.01f) 5f else 0f)
-        .graphicsLayer {
-            val p = v * lift
-            scaleX = 1f + 0.03f * p
-            scaleY = 1f + 0.03f * p
-            translationY = -2.dp.toPx() * p
-            shadowElevation = 14.dp.toPx() * p
-            shape = RoundedCornerShape(16.dp)
-            clip = false
-        }
 }
 
 /** 列表项错峰淡入上浮（导入预览 / 搜索图标等短列表用） */

@@ -2,6 +2,8 @@ package com.xiaoman.ledger.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,18 +30,17 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
@@ -64,7 +66,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -88,6 +92,7 @@ import com.xiaoman.ledger.domain.Dates
 import com.xiaoman.ledger.domain.LedgerMath
 import com.xiaoman.ledger.domain.Money
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /* ---------------- 平板左侧竖向液态玻璃任务栏 ---------------- */
 
@@ -254,9 +259,9 @@ fun TabletTransactionTable(
         transactions.sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.createdAt })
     }
     // 同时只滑开一行：点其他行、列表滚动或筛选/月份变化都会先收起当前滑开的行
-    var openId by remember { mutableStateOf<String?>(null) }
+    val swipeState = remember { SwipeActionsState() }
     var pendingDelete by remember { mutableStateOf<Transaction?>(null) }
-    LaunchedEffect(sorted) { openId = null }
+    LaunchedEffect(sorted) { swipeState.close() }
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // 表格够宽时按原版拆出独立「备注」列（5 列），窄宽屏（785dp 附近）退回合并列保证可读
@@ -289,7 +294,7 @@ fun TabletTransactionTable(
                 val listState = rememberLazyListState()
                 LaunchedEffect(listState) {
                     snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-                        if (scrolling) openId = null
+                        if (scrolling) swipeState.close()
                     }
                 }
                 LazyColumn(
@@ -307,6 +312,7 @@ fun TabletTransactionTable(
                             ),
                         ) {
                             val row: @Composable () -> Unit = {
+                                // 开关行由 SwipeActionsState 直接驱动对应行的 runtime，本行无需重组
                                 TabletTableRow(
                                     tx = tx,
                                     category = (tx.splits?.firstOrNull()?.categoryId ?: tx.categoryId)?.let { categoriesById[it] },
@@ -320,12 +326,10 @@ fun TabletTransactionTable(
                                     amountW = amountW,
                                     keyword = keyword,
                                     highlight = tx.id in highlightIds,
-                                    open = openId == tx.id,
-                                    onOpen = { openId = tx.id },
-                                    onClose = { if (openId == tx.id) openId = null },
-                                    onRowClick = { if (openId != null) openId = null else onEdit(tx) },
+                                    swipeState = swipeState,
+                                    onRowClick = { if (swipeState.openId != null) swipeState.close() else onEdit(tx) },
                                     onDeleteRequest = {
-                                        openId = null
+                                        swipeState.close()
                                         pendingDelete = tx
                                     },
                                 )
@@ -390,16 +394,12 @@ private fun TabletTableRow(
     amountW: Dp,
     keyword: String,
     highlight: Boolean,
-    open: Boolean,
-    onOpen: () -> Unit,
-    onClose: () -> Unit,
+    swipeState: SwipeActionsState,
     onRowClick: () -> Unit,
     onDeleteRequest: () -> Unit,
 ) {
     val c = Qz.colors
-    val haptics = LocalHapticsEnabled.current
-    val feedback = LocalHapticFeedback.current
-    // 新保存 / 撤销恢复：滑入 + 短暂高亮（约 1.5s 淡出）
+    // 新保存 / 撤销恢复：滑入 + 短暂高亮（约 1.5s 淡出）；常态不写快照
     val enter = remember { Animatable(0f) }
     val glow = remember { Animatable(0f) }
     LaunchedEffect(highlight) {
@@ -409,25 +409,16 @@ private fun TabletTableRow(
             glow.snapTo(1f)
             glow.animateTo(0f, tween(1100, delayMillis = 350, easing = QzMotion.EaseStandard))
         } else {
-            enter.snapTo(0f)
-            glow.snapTo(0f)
+            if (enter.value != 0f) enter.snapTo(0f)
+            if (glow.value != 0f) glow.snapTo(0f)
         }
     }
     val hero = LocalSharedHero.current
     // 共享元素锚点：只存节点坐标引用，滚动时不再每帧写 Rect 状态触发整行重组
     val anchors = remember { HeroAnchors() }
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        if (pressed) QzMotion.PressScale else 1f,
-        QzMotion.SpringPress,
-        label = "table-row-press",
-    )
-    val rowBg by animateColorAsState(
-        if (pressed) c.surface2 else c.sheet,
-        tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
-        label = "table-row-bg",
-    )
+    // 按压回弹：只用一根按需弹簧（替代 collectIsPressedAsState + animateFloatAsState + animateColorAsState
+    // 三个常驻收集器/动画），缩放与背景色都随 press.progress 在绘制阶段计算，不触发重组
+    val press = rememberRowPressState()
     val hl = AppleStyle.highlight(c.dark)
     val isTransfer = tx.type == "transfer"
     val splitCount = tx.splits?.size ?: 0
@@ -476,10 +467,15 @@ private fun TabletTableRow(
             }
         }
     }
+    // 搜索命中高亮串按（文本, 关键词, 主题）缓存：滚动重组时不重复构建 AnnotatedString
+    val titleText = remember(title, keyword, hl) { highlightMatches(title, keyword, hl) }
+    val subtitleText = remember(subtitle, keyword, hl) { highlightMatches(subtitle, keyword, hl) }
+    val noteDisplay: AnnotatedString = remember(noteText, keyword, hl) {
+        if (noteText.isEmpty()) AnnotatedString("—") else highlightMatches(noteText, keyword, hl)
+    }
     SwipeToDeleteRow(
-        open = open,
-        onOpen = onOpen,
-        onClose = onClose,
+        id = tx.id,
+        state = swipeState,
         onDelete = onDeleteRequest,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
     ) {
@@ -487,13 +483,17 @@ private fun TabletTableRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
+                    val p = press.progress.value
+                    val sc = 1f - (1f - QzMotion.PressScale) * p
+                    scaleX = sc
+                    scaleY = sc
                     val e = enter.value
                     translationX = e * 26.dp.toPx()
                     alpha = 1f - 0.45f * e
                 }
                 .drawBehind {
+                    // 行底色随按压缩放同步混合（原来由 animateColorAsState 驱动整行重组），并让高亮光晕画在底色之上
+                    drawRect(color = lerp(c.sheet, c.surface2, press.progress.value))
                     val a = glow.value
                     if (a > 0.01f) {
                         drawRoundRect(
@@ -502,12 +502,14 @@ private fun TabletTableRow(
                         )
                     }
                 }
-                .background(rowBg)
-                .clickable(interactionSource = interaction, indication = null) {
-                    if (haptics) feedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                    hero.capture(anchors.read())
-                    onRowClick()
-                }
+                .qzRowPress(
+                    state = press,
+                    onClick = {
+                        hero.capture(anchors.read())
+                        onRowClick()
+                    },
+                    haptic = QzHaptic.Heavy,
+                )
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -546,7 +548,7 @@ private fun TabletTableRow(
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            highlightMatches(title, keyword, hl),
+                            titleText,
                             color = c.ink,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -571,7 +573,7 @@ private fun TabletTableRow(
                     }
                     if (subtitle.isNotBlank()) {
                         Text(
-                            highlightMatches(subtitle, keyword, hl),
+                            subtitleText,
                             color = c.ink3,
                             fontSize = 10.5.sp,
                             maxLines = 1,
@@ -585,8 +587,6 @@ private fun TabletTableRow(
                     modifier = Modifier.weight(1f).padding(start = 10.dp, end = 10.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    val noteDisplay: AnnotatedString =
-                        if (noteText.isEmpty()) AnnotatedString("—") else highlightMatches(noteText, keyword, hl)
                     Text(
                         noteDisplay,
                         color = if (noteText.isEmpty()) c.ink3.copy(alpha = 0.55f) else c.ink2,
@@ -646,108 +646,156 @@ private fun TableAmount(type: String, net: Long, color: Color, modifier: Modifie
 }
 
 /**
- * 左滑露出右侧「删除」的列表行（对应原版 Tablet SwipeRow）：
- * - 横向拖动跟手、松手按 42% 阈值吸附 / 回弹（280ms 原版缓动）；
- * - 删除按钮只在滑开或拖动中淡入，深红底 + 垃圾篓图标 + 「删除」；
- * - 滑开状态由父级统一管理（同时只开一行），自己的回弹动画只跟随 open 变化。
+ * 左滑露出右侧「删除」的列表行（平板表格，与手机端同一套苹果风交互与同一套运行时）：
+ * - 拖动直接写 runtime.offset（仅绘制层读取，不触发重组）；越过系统 touchSlop 后锁定横向并接管事件；
+ * - 松手按 42% 阈值或甩动速度判定开合，立即用带手指速度的弹簧吸附（UNDISPATCHED 同步启动，不丢首帧）；
+ * - 红色删除胶囊常驻背后，透明度 / 缩放只由 offset 在绘制阶段驱动，拖动中不临时组合组件；
+ * - 开合通过 [SwipeActionsState] 直接驱动本行 runtime，本行不订阅快照、不因开关而行重组。
  */
 @Composable
 fun SwipeToDeleteRow(
-    open: Boolean,
-    onOpen: () -> Unit,
-    onClose: () -> Unit,
+    id: String,
+    state: SwipeActionsState,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val c = Qz.colors
     val density = LocalDensity.current
-    val actionWidth = 96.dp
-    val actionWidthPx = with(density) { actionWidth.toPx() }
-    val settleEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val offset = remember { Animatable(0f) }
-    var dragging by remember { mutableStateOf(false) }
-    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val actionW = 92.dp
+    val actionWPx = with(density) { actionW.toPx() }
+    val motion = LocalMotionEnabled.current
     val scope = rememberCoroutineScope()
-    val openState by rememberUpdatedState(open)
-    val actionAlpha by animateFloatAsState(
-        targetValue = if (open || dragging) 1f else 0f,
-        animationSpec = tween(140),
-        label = "swipe-action-alpha",
-    )
+    val runtime = remember { SwipeRowRuntime() }
+    val curDelete by rememberUpdatedState(onDelete)
+    val spec = remember(motion) { if (motion) SwipeSettleSpring else snap<Float>() }
 
-    // 外部收起（点了别的行 / 列表滚动 / 换筛选或月份 / 另一行滑开）时回弹归位
-    LaunchedEffect(open) {
-        if (!dragging) {
-            offset.animateTo(if (open) -actionWidthPx else 0f, tween(280, easing = settleEase))
+    runtime.actionWPx = actionWPx
+    runtime.scope = scope
+    runtime.spec = spec
+    DisposableEffect(state, id) {
+        state.attach(id, runtime)
+        onDispose {
+            runtime.cancelSettle()
+            if (runtime.dragging) MonthSwipeGate.active = false
+            state.detach(id, runtime)
         }
     }
 
     Box(modifier.clip(RoundedCornerShape(14.dp))) {
-        if (open || dragging || actionAlpha > 0.01f) {
-            Box(
+        // 先铺满整行高度，再在右侧放红色删除胶囊；matchParentSize 拿到行高后再 fillMaxHeight，
+        // 避免列表无界高度约束下 fillMaxHeight 退化成内容高度（按钮只剩一条小条）
+        Box(Modifier.matchParentSize()) {
+            SwipeActionPill(
+                icon = Icons.Rounded.DeleteOutline,
+                label = "删除",
+                container = c.danger,
+                content = Color.White,
+                hapticType = QzHaptic.Warning.type(),
+                scope = scope,
+                onClick = curDelete,
+                guard = { state.openId == id && state.openSide == -1 },
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .width(actionWidth)
+                    .width(actionW)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp))
-                    .background(if (c.dark) Color(0xFF8E3B3B) else Color(0xFFA34B4B))
-                    .graphicsLayer { alpha = actionAlpha }
-                    .hapticClick { if (open) onDelete() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(Color.White.copy(alpha = 0.14f)),
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Text("删除", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
+                    .graphicsLayer {
+                        val t = (-runtime.offset / actionWPx).coerceIn(0f, 1f)
+                        alpha = (t * 1.6f).coerceIn(0f, 1f)
+                        val sc = 0.86f + 0.14f * t
+                        scaleX = sc
+                        scaleY = sc
+                    },
+            )
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { translationX = if (dragging) dragOffset else offset.value }
-                .pointerInput(actionWidthPx) {
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            MonthSwipeGate.active = true
-                            dragging = true
-                            dragOffset = offset.value
-                        },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            dragOffset = (dragOffset + dragAmount).coerceIn(-actionWidthPx, 0f)
-                        },
-                        onDragEnd = {
-                            MonthSwipeGate.active = false
-                            val landed = dragOffset
-                            val nextOpen = landed < -actionWidthPx * 0.42f
-                            dragging = false
-                            scope.launch {
-                                offset.snapTo(landed)
-                                if (nextOpen) onOpen() else onClose()
-                                offset.animateTo(if (nextOpen) -actionWidthPx else 0f, tween(280, easing = settleEase))
+                .graphicsLayer { translationX = runtime.offset }
+                .pointerInput(id) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val tracker = VelocityTracker()
+                        val wasOpen = state.openId == id
+                        var startOff = 0f
+                        var totalX = 0f
+                        var totalY = 0f
+                        var horizontal = false
+                        var decided = false
+                        var dragStarted = false
+                        var completed = false
+                        val slop = viewConfiguration.touchSlop
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                totalX += change.position.x - change.previousPosition.x
+                                totalY += change.position.y - change.previousPosition.y
+                                if (!decided) {
+                                    // 页面横滑 / 列表滚动等其他手势已接管 → 本行让位，并立刻收起已展开的行
+                                    if (change.isConsumed) {
+                                        state.close()
+                                        break
+                                    }
+                                    if (abs(totalX) > slop || abs(totalY) > slop) {
+                                        decided = true
+                                        horizontal = abs(totalX) >= abs(totalY) * 1.1f
+                                        if (!horizontal) {
+                                            state.close()
+                                            break
+                                        }
+                                        dragStarted = true
+                                        runtime.cancelSettle()
+                                        // 扣掉判定前的 slop 位移：锁定横向的这一帧位移为 0，零跳变起手
+                                        startOff = runtime.offset - totalX
+                                        runtime.dragging = true
+                                        MonthSwipeGate.active = true
+                                        if (state.openId != id) state.close()
+                                    }
+                                }
+                                if (horizontal) {
+                                    change.consume()
+                                    tracker.addPosition(change.uptimeMillis, Offset(totalX, 0f))
+                                    var raw = startOff + totalX
+                                    raw = when {
+                                        // 只能向左滑开：向右拖只给很小的阻尼反馈
+                                        raw > 0f -> raw * 0.12f
+                                        raw < -actionWPx -> -actionWPx + (raw + actionWPx) * SWIPE_OVERDRAG
+                                        else -> raw
+                                    }
+                                    runtime.offset = raw
+                                }
                             }
-                        },
-                        onDragCancel = {
-                            MonthSwipeGate.active = false
-                            val target = if (openState) -actionWidthPx else 0f
-                            dragging = false
-                            scope.launch {
-                                offset.snapTo(dragOffset)
-                                offset.animateTo(target, tween(280, easing = settleEase))
+                            if (horizontal) {
+                                val vx = tracker.calculateVelocity().x
+                                val cur = runtime.offset
+                                val threshold = actionWPx * SWIPE_OPEN_FRACTION
+                                val nextOpen = when {
+                                    // 已展开：拖回阈值内或向右甩 → 收起
+                                    wasOpen && (cur > -threshold || vx > SWIPE_FLING_PX) -> false
+                                    cur < -threshold || (cur < 0f && vx < -SWIPE_FLING_PX) -> true
+                                    wasOpen -> true
+                                    else -> false
+                                }
+                                runtime.dragging = false
+                                if (nextOpen) state.markOpen(id, -1, runtime) else state.markClosed(runtime)
+                                val target = if (nextOpen) -actionWPx else 0f
+                                val v0 = if (target * cur > 0f) vx.coerceIn(-SWIPE_MAX_VELOCITY, SWIPE_MAX_VELOCITY) else 0f
+                                runtime.settle(target, v0, spec, scope)
+                                completed = true
                             }
-                        },
-                    )
+                        } finally {
+                            if (dragStarted) {
+                                MonthSwipeGate.active = false
+                                runtime.dragging = false
+                            }
+                            if (horizontal && !completed) {
+                                if (wasOpen) state.markOpen(id, -1, runtime) else state.markClosed(runtime)
+                                runtime.settle(if (wasOpen) -actionWPx else 0f, 0f, spec, scope)
+                            }
+                        }
+                    }
                 },
         ) {
             content()
