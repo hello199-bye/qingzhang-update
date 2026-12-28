@@ -210,9 +210,9 @@ private fun SearchHitRow(
 ) {
     val c = Qz.colors
     val isTransfer = tx.type == "transfer"
-    val linkedRefunds = RefundMerge.linkedRefunds(adjustments)
-    val refundAmount = RefundMerge.linkedRefundAmount(adjustments).coerceAtMost(tx.amount)
-    val displayAmount = if (linkedRefunds.isNotEmpty()) LedgerMath.netAmount(tx, adjustments) else tx.amount
+    val adjustBadge = RefundMerge.adjustBadge(adjustments)
+    val adjustSummary = RefundMerge.adjustSummaryText(tx, adjustments)
+    val displayAmount = if (tx.type == "expense") LedgerMath.netAmount(tx, adjustments) else tx.amount
     val title = if (isTransfer) "转账" else category?.name ?: "未分类"
     val from = accountsById[tx.accountId]?.name
     val to = tx.toAccountId?.let { accountsById[it]?.name }
@@ -224,10 +224,7 @@ private fun SearchHitRow(
             append(" · ").append(from)
         }
         if (tx.note.isNotBlank()) append(" · ").append(tx.note)
-        if (refundAmount > 0) {
-            if (isNotEmpty()) append(" · ")
-            append(RefundMerge.refundTagText(refundAmount, linkedRefunds.size))
-        }
+        if (adjustSummary.isNotBlank()) append(" · ").append(adjustSummary)
     }
     val amount = when (tx.type) {
         "income" -> Money.signedIncome(displayAmount)
@@ -256,14 +253,31 @@ private fun SearchHitRow(
         }
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                highlightMatches(title, keyword, hl),
-                color = AppleStyle.ink(c.dark),
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    highlightMatches(title, keyword, hl),
+                    color = AppleStyle.ink(c.dark),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (adjustBadge.isNotBlank()) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        adjustBadge,
+                        color = hl,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(c.limeSoft)
+                            .padding(horizontal = 3.5.dp, vertical = 1.dp),
+                    )
+                }
+            }
             if (subtitle.isNotBlank()) {
                 Text(
                     highlightMatches(subtitle, keyword, hl),

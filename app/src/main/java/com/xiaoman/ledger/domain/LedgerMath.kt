@@ -624,6 +624,7 @@ object LedgerMath {
         tx: Transaction,
         categories: Map<String, Category>,
         accounts: Map<String, Account>,
+        adjustments: List<Adjustment> = emptyList(),
     ): String = buildString {
         append(tx.note).append(' ')
         tx.categoryId?.let { append(categories[it]?.name ?: "").append(' ') }
@@ -633,6 +634,20 @@ object LedgerMath {
         // 金额也能搜：输入 36 / 36.5 / 1,136.50 / 1136.50 均可命中
         val amt = Money.formatCents(tx.amount)
         append(' ').append(amt).append(' ').append(amt.replace(",", ""))
+        // 退款/报销：搜索「退款」「报销」、原退款收入备注或净额也能找到这笔支出
+        if (tx.type == "expense" && adjustments.isNotEmpty()) {
+            adjustments.forEach { adj ->
+                append(if (adj.kind == "refund") " 退款" else " 报销")
+                adj.linkedTransaction?.let { income ->
+                    append(' ').append(income.note)
+                    income.categoryId?.let { append(' ').append(categories[it]?.name ?: "") }
+                    append(' ').append(accounts[income.accountId]?.name ?: "")
+                }
+            }
+            append(' ').append(RefundMerge.adjustSummaryText(tx, adjustments))
+            val netAmt = Money.formatCents(netAmount(tx, adjustments))
+            append(' ').append(netAmt).append(' ').append(netAmt.replace(",", ""))
+        }
     }.lowercase()
 
     /**
@@ -642,7 +657,10 @@ object LedgerMath {
     fun buildHaystacks(data: LedgerData): Map<String, String> {
         val categories = data.categories.associateBy { it.id }
         val accounts = data.accounts.associateBy { it.id }
-        return data.transactions.associate { tx -> tx.id to haystackOf(tx, categories, accounts) }
+        val adjByTx = groupAdjustments(data.adjustments)
+        return data.transactions.associate { tx ->
+            tx.id to haystackOf(tx, categories, accounts, adjByTx[tx.id].orEmpty())
+        }
     }
 
     fun filterTransactions(

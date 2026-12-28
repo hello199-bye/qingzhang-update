@@ -501,6 +501,7 @@ fun AppRoot(
                         },
                         onOpenBudget = { overlay = QzOverlay.Page(QzPage.Budgets) },
                         onLinkRefund = { expenseId, incomeId -> vm.linkRefund(expenseId, incomeId) },
+                        onUnlinkRefund = { expenseId -> vm.unlinkRefund(expenseId) },
                         recentSearches = recentSearches,
                         onRecordSearch = ::recordRecentSearch,
                         onClearRecentSearches = ::clearRecentSearches,

@@ -162,6 +162,39 @@ class RefundMergeTest {
     }
 
     @Test
+    fun adjustBadgeAndSummaryCoverLinkedAndRegistered() {
+        val linked = RefundMerge.link(base, "exp", "inc", now = 1_000L)!!
+        val linkedAdj = linked.adjustments
+        assertEquals("退", RefundMerge.adjustBadge(linkedAdj))
+        assertEquals("已退款 ¥1.25", RefundMerge.adjustSummaryText(expense, linkedAdj))
+
+        val pendingReimburse = Adjustment(
+            id = "adj_p", transactionId = "exp", kind = "reimbursement",
+            amount = 80, receivedAmount = 0, status = "pending",
+        )
+        val receivedReimburse = pendingReimburse.copy(id = "adj_r", receivedAmount = 50, status = "partial")
+        assertEquals("报", RefundMerge.adjustBadge(listOf(pendingReimburse)))
+        assertEquals("含退款报销", RefundMerge.adjustSummaryText(expense, listOf(pendingReimburse)))
+        assertEquals("退报 ¥0.50", RefundMerge.adjustSummaryText(expense, listOf(receivedReimburse)))
+        // 同时有退款与报销时标签显示「退/报」
+        assertEquals("退/报", RefundMerge.adjustBadge(linkedAdj + pendingReimburse))
+        assertEquals("", RefundMerge.adjustBadge(emptyList()))
+        assertEquals("", RefundMerge.adjustSummaryText(expense, emptyList()))
+    }
+
+    @Test
+    fun searchHaystackIncludesRefundInfoAndNetAmount() {
+        val merged = RefundMerge.link(base, "exp", "inc", now = 1_000L)!!
+        val haystack = LedgerMath.buildHaystacks(merged).getValue("exp")
+        assertTrue(haystack.contains("退款"))
+        assertTrue(haystack.contains("美团外卖 退款"))
+        // 原金额与净额都能被搜到
+        assertTrue(haystack.contains("2.00"))
+        assertTrue(haystack.contains("0.75"))
+        assertEquals(emptyList<String>(), LedgerMath.filterTransactions(merged, merged.transactions, "all", "退款").map { it.id })
+    }
+
+    @Test
     fun csvExportIncludesLinkedRefundIncome() {
         val merged = RefundMerge.link(base, "exp", "inc", now = 1_000L)!!
         val csv = CsvIo.export(merged)

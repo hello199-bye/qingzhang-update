@@ -439,23 +439,8 @@ private fun TabletTableRow(
         "transfer" -> c.ink2
         else -> c.ink
     }
-    val hasRefund = adjustments.any { it.kind == "refund" }
-    val hasReimburse = adjustments.any { it.kind == "reimbursement" }
-    val badge = when {
-        linkedRefunds.isNotEmpty() -> "退"
-        hasRefund && hasReimburse -> "退/报"
-        hasRefund -> "退"
-        hasReimburse -> "报"
-        else -> ""
-    }
-    val adjustText = if (linkedRefunds.isNotEmpty()) {
-        RefundMerge.refundTagText(RefundMerge.linkedRefundAmount(adjustments).coerceAtMost(tx.amount), linkedRefunds.size)
-    } else if (badge.isEmpty()) {
-        ""
-    } else {
-        val received = adjustments.sumOf { maxOf(0L, it.receivedAmount) }.coerceAtMost(tx.amount)
-        if (received > 0) "退报 ¥${Money.compactCents(received)}" else "含退款报销"
-    }
+    val badge = remember(adjustments) { RefundMerge.adjustBadge(adjustments) }
+    val adjustText = remember(tx, adjustments) { RefundMerge.adjustSummaryText(tx, adjustments) }
     val meta = buildString {
         if (splitCount > 1) append("分 $splitCount 类")
         if (adjustText.isNotEmpty()) {

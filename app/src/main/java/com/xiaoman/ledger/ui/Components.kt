@@ -194,6 +194,7 @@ fun LimePillButton(
     height: Dp = QzSpacing.controlHeight,
     fontSize: Int = 14,
     enabled: Boolean = true,
+    contentPadding: Dp = 0.dp,
 ) {
     val motion = LocalMotionEnabled.current
     val bgColor by animateColorAsState(
@@ -226,6 +227,7 @@ fun LimePillButton(
             color = fgColor,
             fontSize = fontSize.sp,
             fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = contentPadding),
         )
     }
 }

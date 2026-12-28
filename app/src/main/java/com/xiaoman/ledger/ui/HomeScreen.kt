@@ -164,6 +164,7 @@ fun HomeScreen(
     onEdit: (Transaction) -> Unit,
     onDelete: (Transaction) -> Unit = {},
     onLinkRefund: (expenseId: String, incomeId: String) -> Boolean = { _, _ -> false },
+    onUnlinkRefund: (expenseId: String) -> Unit = {},
     onOpenBudget: () -> Unit,
     recentSearches: List<String> = emptyList(),
     onRecordSearch: (String) -> Unit = {},
@@ -823,6 +824,7 @@ fun HomeScreen(
                                         swipeState = swipeActions,
                                         adjustmentsByTx = adjustmentsByTx,
                                         onLinkRefund = { refundPickerFor = it },
+                                        onUnlinkRefund = { tx -> onUnlinkRefund(tx.id) },
                                         modifier = Modifier.padding(vertical = 6.dp),
                                     )
                                 } else {
@@ -855,6 +857,7 @@ fun HomeScreen(
                                 swipeState = swipeActions,
                                 adjustmentsByTx = adjustmentsByTx,
                                 onLinkRefund = { refundPickerFor = it },
+                                onUnlinkRefund = { tx -> onUnlinkRefund(tx.id) },
                                 modifier = Modifier.padding(horizontal = QzSpacing.Page, vertical = 4.dp),
                             )
                         }
@@ -1517,6 +1520,7 @@ fun DayCard(
     swipeState: SwipeActionsState? = null,
     adjustmentsByTx: Map<String, List<Adjustment>> = emptyMap(),
     onLinkRefund: ((Transaction) -> Unit)? = null,
+    onUnlinkRefund: ((Transaction) -> Unit)? = null,
     modifier: Modifier = Modifier,
     onMenuLifted: (Boolean) -> Unit = {},
 ) {
@@ -1638,6 +1642,7 @@ fun DayCard(
                         onMenuLifted = onMenuLifted,
                         adjustments = adjustmentsByTx[tx.id].orEmpty(),
                         onLinkRefund = onLinkRefund?.let { cb -> { cb(tx) } },
+                        onUnlinkRefund = onUnlinkRefund?.let { cb -> { cb(tx) } },
                     )
                 }
             }
@@ -1684,13 +1689,13 @@ fun TransactionRow(
     onMenuLifted: (Boolean) -> Unit = {},
     adjustments: List<Adjustment> = emptyList(),
     onLinkRefund: (() -> Unit)? = null,
+    onUnlinkRefund: (() -> Unit)? = null,
 ) {
     val c = Qz.colors
     val isTransfer = tx.type == "transfer"
     val linkedRefunds = remember(adjustments) { RefundMerge.linkedRefunds(adjustments) }
-    val refundAmount = remember(adjustments, tx.amount) {
-        RefundMerge.linkedRefundAmount(adjustments).coerceAtMost(tx.amount)
-    }
+    val adjustBadge = remember(adjustments) { RefundMerge.adjustBadge(adjustments) }
+    val adjustSummary = remember(tx, adjustments) { RefundMerge.adjustSummaryText(tx, adjustments) }
     val title = if (isTransfer) "转账" else category?.name ?: "未分类"
     val from = accountsById[tx.accountId]?.name
     val to = tx.toAccountId?.let { accountsById[it]?.name }
@@ -1700,9 +1705,9 @@ fun TransactionRow(
             if (isNotEmpty()) append(" · ")
             append(tx.note)
         }
-        if (refundAmount > 0) {
+        if (adjustSummary.isNotBlank()) {
             if (isNotEmpty()) append(" · ")
-            append(RefundMerge.refundTagText(refundAmount, linkedRefunds.size))
+            append(adjustSummary)
         }
         if (tx.splits != null && tx.splits.size > 1) {
             if (isNotEmpty()) append(" · ")
@@ -1713,8 +1718,8 @@ fun TransactionRow(
     val hl = AppleStyle.highlight(c.dark)
     val titleText = remember(title, keyword, hl) { highlightMatches(title, keyword, hl) }
     val subtitleText = remember(subtitle, keyword, hl) { highlightMatches(subtitle, keyword, hl) }
-    // 关联退款合并：支出按净额（支出减退款）展示
-    val displayAmount = if (linkedRefunds.isNotEmpty()) LedgerMath.netAmount(tx, adjustments) else tx.amount
+    // 退款/报销冲减后按净额展示（已到账部分等额冲减，未到账保持原额）
+    val displayAmount = if (tx.type == "expense") LedgerMath.netAmount(tx, adjustments) else tx.amount
     val (rawAmount, amountColor) = when (tx.type) {
         "income" -> Money.signedIncome(displayAmount) to c.income
         "expense" -> Money.signedExpense(displayAmount) to c.ink
@@ -1847,10 +1852,10 @@ fun TransactionRow(
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false).heroAnchor(anchors.name),
                         )
-                        if (linkedRefunds.isNotEmpty()) {
+                        if (adjustBadge.isNotBlank()) {
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                "退",
+                                adjustBadge,
                                 color = hl,
                                 fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1908,6 +1913,23 @@ fun TransactionRow(
                         onClick = {
                             closeMenu()
                             onLinkRefund()
+                        },
+                    )
+                }
+                if (onUnlinkRefund != null && linkedRefunds.isNotEmpty()) {
+                    DropdownMenuItem(
+                        text = { Text("取消关联退款", color = c.danger, fontSize = 14.sp, fontWeight = FontWeight.Medium) },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_ui_undo),
+                                contentDescription = null,
+                                tint = c.danger,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            closeMenu()
+                            onUnlinkRefund()
                         },
                     )
                 }

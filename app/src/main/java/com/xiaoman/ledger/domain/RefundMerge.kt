@@ -51,6 +51,30 @@ object RefundMerge {
     fun refundTagText(amount: Long, count: Int = 1): String =
         "已退款 ¥${Money.formatCents(amount)}" + if (count > 1) " · $count 笔" else ""
 
+    /** 行内小标签：退 / 报 / 退/报；没有退款或报销记录时为空串 */
+    fun adjustBadge(adjustments: List<Adjustment>): String {
+        val hasRefund = adjustments.any { it.kind == "refund" || it.linkedTransaction != null }
+        val hasReimburse = adjustments.any { it.kind == "reimbursement" }
+        return when {
+            hasRefund && hasReimburse -> "退/报"
+            hasRefund -> "退"
+            hasReimburse -> "报"
+            else -> ""
+        }
+    }
+
+    /** 行内摘要：关联退款显示已退款合计与笔数；其他登记显示已到账冲减额或「含退款报销」 */
+    fun adjustSummaryText(expense: Transaction, adjustments: List<Adjustment>): String {
+        if (expense.type != "expense" || adjustments.isEmpty()) return ""
+        val linked = linkedRefunds(adjustments)
+        if (linked.isNotEmpty()) {
+            val amount = linkedRefundAmount(linked).coerceAtMost(expense.amount)
+            return refundTagText(amount, linked.size)
+        }
+        val received = adjustments.sumOf { maxOf(0L, it.receivedAmount) }.coerceAtMost(expense.amount)
+        return if (received > 0) "退报 ¥${Money.compactCents(received)}" else "含退款报销"
+    }
+
     /** 备注保留原文并在后面标注「已退款 ¥x.xx」 */
     fun noteWithRefund(note: String, refundAmount: Long, count: Int = 1): String {
         if (refundAmount <= 0) return note

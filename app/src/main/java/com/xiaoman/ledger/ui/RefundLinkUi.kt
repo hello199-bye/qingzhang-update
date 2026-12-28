@@ -320,7 +320,7 @@ fun LinkedRefundCard(
                     .clip(RoundedCornerShape(50))
                     .background(c.sheet)
                     .hapticClick(onClick = onUnlinkAll)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
             )
         }
     }
@@ -368,8 +368,9 @@ private fun RefundRecordLine(
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
+                        .background(c.sheet)
                         .hapticClick(onClick = onRemove)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
         }
@@ -461,7 +462,7 @@ fun RefundSuggestionDialog(
                                     .clip(RoundedCornerShape(50))
                                     .background(AppleStyle.pillBg(c.dark))
                                     .hapticClick { onMerge(cand) }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -472,7 +473,7 @@ fun RefundSuggestionDialog(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
                                     .hapticClick { onIgnore(cand) }
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                             )
                         }
                     }

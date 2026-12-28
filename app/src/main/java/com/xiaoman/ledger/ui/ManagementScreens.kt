@@ -178,10 +178,12 @@ fun FormDialog(
                         LimePillButton(
                             text = confirmText,
                             onClick = onConfirm,
-                            modifier = Modifier.width(120.dp),
+                            // 最小 120dp，文字较长（如「确认关联 3 笔」）时按内容扩宽，避免手机端被截断
+                            modifier = Modifier.widthIn(min = 120.dp),
                             height = 44.dp,
                             bg = AppleStyle.pillBg(c.dark).let { if (confirmEnabled) it else it.copy(alpha = 0.4f) },
                             fg = AppleStyle.pillFg(c.dark),
+                            contentPadding = 16.dp,
                         )
                     }
                 }
