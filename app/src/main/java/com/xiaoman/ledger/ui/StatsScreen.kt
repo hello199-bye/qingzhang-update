@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -82,6 +83,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaoman.ledger.data.LedgerData
@@ -456,9 +459,10 @@ fun StatsScreen(
     // 月/年把洞察卡提到顶部通栏，其余卡片按左右两栏高度重新分配，让两栏底部尽量齐平
     val wideLeadBlocks: List<@Composable () -> Unit> = when (period) {
         "month" -> buildList {
+            // 平板月视图：收支趋势在最上，其下是收支统计与记账活跃（后两张贴栏底）
+            add(comboBlock)
             add(sumHeroBlock)
             add(activityBlock)
-            add(comboBlock)
         }
         "year" -> buildList {
             add(statTilesBlock)
@@ -613,18 +617,14 @@ fun StatsScreen(
                     }
                 }
                 item(key = "wide-cols") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = QzSpacing.Page),
-                        horizontalArrangement = Arrangement.spacedBy(QzSpacing.CardGap),
+                    WideStatsColumns(
+                        leftCount = wideLeadBlocks.size,
+                        gap = 12.dp,
+                        pinLeftTailToBottom = period == "month",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = QzSpacing.Page),
                     ) {
-                        Column(
-                            Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) { wideLeadBlocks.forEach { it() } }
-                        Column(
-                            Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) { wideSideBlocks.forEach { it() } }
+                        wideLeadBlocks.forEach { it() }
+                        wideSideBlocks.forEach { it() }
                     }
                 }
             }
@@ -671,6 +671,76 @@ internal fun weekStartISO(today: String): String {
         Dates.addDaysISO(today, -offset)
     } catch (_: Throwable) {
         Dates.addDaysISO(today, -6)
+    }
+}
+
+/**
+ * 平板统计页双栏：
+ * - 默认：两栏卡片保持自然高度，多出来的一栏把富余高度均分到卡片间距，让两栏底部对齐。
+ * - [pinLeftTailToBottom]：左栏第一张卡片贴顶，其余卡片作为一组贴底（组内仍保持 [gap] 间距），
+ *   右栏保持自然间距不动；用于月视图「收支趋势」置顶、下面两张下移贴底的效果。
+ */
+@Composable
+private fun WideStatsColumns(
+    leftCount: Int,
+    gap: Dp,
+    modifier: Modifier = Modifier,
+    pinLeftTailToBottom: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val gapPx = with(LocalDensity.current) { gap.roundToPx() }
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+        val colW = ((width - gapPx) / 2).coerceAtLeast(0)
+        val childConstraints = Constraints(minWidth = colW, maxWidth = colW)
+        val left = measurables.take(leftCount).map { it.measure(childConstraints) }
+        val right = measurables.drop(leftCount).map { it.measure(childConstraints) }
+        fun natural(ps: List<androidx.compose.ui.layout.Placeable>): Int =
+            ps.sumOf { it.height } + gapPx * (ps.size - 1).coerceAtLeast(0)
+        val rowH = maxOf(natural(left), natural(right))
+        fun naturalYs(ps: List<androidx.compose.ui.layout.Placeable>): IntArray {
+            val out = IntArray(ps.size)
+            var y = 0
+            for (i in ps.indices) {
+                out[i] = y
+                y += ps[i].height + gapPx
+            }
+            return out
+        }
+        fun spreadYs(ps: List<androidx.compose.ui.layout.Placeable>): IntArray {
+            val out = IntArray(ps.size)
+            if (ps.isEmpty()) return out
+            if (ps.size == 1) {
+                out[0] = (rowH - ps[0].height).coerceAtLeast(0)
+                return out
+            }
+            val sumH = ps.sumOf { it.height }
+            val free = (rowH - sumH).coerceAtLeast(0)
+            var prefix = 0
+            for (i in ps.indices) {
+                out[i] = prefix + (free.toFloat() * i / (ps.size - 1)).roundToInt()
+                prefix += ps[i].height
+            }
+            return out
+        }
+        fun leftYs(): IntArray {
+            if (!pinLeftTailToBottom || left.size < 2) return spreadYs(left)
+            val out = IntArray(left.size)
+            val tailH = left.drop(1).sumOf { it.height } + gapPx * (left.size - 2)
+            var y = (rowH - tailH).coerceAtLeast(left[0].height + gapPx)
+            for (i in 1 until left.size) {
+                out[i] = y
+                y += left[i].height + gapPx
+            }
+            return out
+        }
+        val ry = if (pinLeftTailToBottom) naturalYs(right) else spreadYs(right)
+        layout(width, rowH) {
+            val ly = leftYs()
+            left.forEachIndexed { i, p -> p.placeRelative(0, ly[i]) }
+            val rightX = colW + gapPx
+            right.forEachIndexed { i, p -> p.placeRelative(rightX, ry[i]) }
+        }
     }
 }
 

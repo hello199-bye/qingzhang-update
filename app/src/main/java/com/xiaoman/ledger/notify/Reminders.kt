@@ -32,10 +32,25 @@ object Reminders {
     private const val CHANNEL_DAILY = "qingzhang-daily"
     private const val PREFS = "qingzhang_reminders"
     private const val KEY_LAST_ID = "last_request_code"
+    private const val KEY_PERM_ASKED = "notif_perm_asked"
 
-    fun canNotify(context: Context): Boolean =
-        Build.VERSION.SDK_INT < 33 ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    fun canNotify(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return false
+        // 系统层面被关闭（应用通知总开关 / 渠道关闭）也算不可通知
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    /** 首次启动时是否需要主动申请 Android 13+ 通知权限（只自动问一次，之后交给设置页） */
+    fun shouldRequestPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 33 || canNotify(context)) return false
+        return !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_PERM_ASKED, false)
+    }
+
+    fun markPermissionAsked(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_PERM_ASKED, true).apply()
+    }
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < 26) return
@@ -99,7 +114,19 @@ object Reminders {
         val pi = pendingIntent(app, next.id, next)
         val am = alarmManager(app) ?: return
         try {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.atMillis, pi)
+            // 有精确闹钟权限时用精确触发，避免省电模式下被延迟；没有则退回系统宽容模式
+            val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+            if (exact && Build.VERSION.SDK_INT >= 23) {
+                try {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.atMillis, pi)
+                } catch (_: SecurityException) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.atMillis, pi)
+                }
+            } else if (Build.VERSION.SDK_INT >= 23) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.atMillis, pi)
+            } else {
+                am.set(AlarmManager.RTC_WAKEUP, next.atMillis, pi)
+            }
             app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_LAST_ID, next.id).apply()
         } catch (_: Throwable) {
             // 部分系统限制后台精确闹钟时静默失败，下次打开 App 会再尝试

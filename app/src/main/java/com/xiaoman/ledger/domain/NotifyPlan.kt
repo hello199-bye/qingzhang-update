@@ -6,7 +6,7 @@ import java.util.Calendar
 
 @Serializable
 data class NotifyPrefs(
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     val bills: Boolean = true,
     val monthly: Boolean = true,
     val daily: Boolean = true,

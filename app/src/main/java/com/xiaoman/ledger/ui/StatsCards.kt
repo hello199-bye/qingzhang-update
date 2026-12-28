@@ -6,7 +6,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.runtime.key
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,13 +55,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
@@ -118,46 +113,12 @@ internal fun SumHeroCard(
     val shape = RoundedCornerShape(QzSpacing.cardRadius)
     val statGray = sumHeroStatGray(c.dark)
     val statGreenDeep = sumHeroStatGreenDeep(c.dark)
-    val statGreen = if (c.dark) Color(0xFF86D492) else Color(0xFF7DD08A)
-    val statBlue = if (c.dark) Color(0xFF5B9BF7) else Color(0xFF4A8FF9)
-    val surface3 = if (c.dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
-    val lineStrong = if (c.dark) Color(0xFF3A3A3C) else Color(0xFFE5E5EA)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(c.surface),
     ) {
-        // 右上迷你装饰图（虚线 + 色块柱）
-        Canvas(
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 40.dp, end = 16.dp)
-                .size(96.dp, 56.dp),
-        ) {
-            val u = 1.dp.toPx()
-            val dashed = PathEffect.dashPathEffect(floatArrayOf(3f * u, 2.5f * u), 0f)
-            drawLine(
-                color = lineStrong,
-                start = Offset(0f, 18f * u),
-                end = Offset(size.width, 18f * u),
-                strokeWidth = 1.5f * u,
-                pathEffect = dashed,
-            )
-            fun bar(color: Color, left: Float, top: Float, w: Float, h: Float, r: Float) {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(left * u, top * u),
-                    size = Size(w * u, h * u),
-                    cornerRadius = CornerRadius(r * u, r * u),
-                )
-            }
-            bar(surface3, 0f, 11f, 24f, 7f, 4f)
-            bar(statGreen, 48f, 6f, 11f, 12f, 5.5f)
-            bar(statGreen, 63f, 13f, 7f, 5f, 2.5f)
-            bar(statGreen, 74f, 2f, 12f, 16f, 6f)
-            bar(statBlue, 33f, 18f, 13f, 38f, 6.5f)
-        }
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.DonutLarge, contentDescription = null, tint = statGray, modifier = Modifier.size(14.dp))

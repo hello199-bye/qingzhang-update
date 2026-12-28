@@ -172,14 +172,13 @@ fun HomeScreen(
     var filter by remember { mutableStateOf(TxFilter()) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var calendarView by rememberSaveable { mutableStateOf(false) }
-    var tabletTable by rememberSaveable { mutableStateOf(true) }
     var selectedDate by rememberSaveable { mutableStateOf<String?>(null) }
     var filterOpen by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<DetailTarget?>(null) }
     val scope = rememberCoroutineScope()
     val swipeActions = remember { SwipeActionsState() }
-    // 换月 / 改筛选 / 搜索或视图切换时，收起仍展开的滑动操作行
-    LaunchedEffect(month, filter, searchOpen, calendarView, tabletTable) { swipeActions.close() }
+    // 换月 / 改筛选 / 搜索或日历视图切换时，收起仍展开的滑动操作行
+    LaunchedEffect(month, filter, searchOpen, calendarView) { swipeActions.close() }
     val monthSwipe = rememberMonthSwipeState(month, month < Dates.currentMonth(), onMonthChange)
 
     // 新增 / 撤销恢复的流水：滑入并短暂高亮（约 1.5s 淡出）
@@ -274,11 +273,10 @@ fun HomeScreen(
         )
     }
 
-    // viewToggle：平板宽屏把「表格 / 卡片」切换并入标题行右侧，省掉单独一行控件；
-    // 日历按钮只在手机端显示——平板左栏常驻账单日历，卡片视图直接跟随左栏选中日，再放日历按钮会与卡片视图重复
+    // showCalendarButton：日历按钮只在手机端显示（平板左栏常驻账单日历）；平板端不再提供「表格 / 卡片」切换
     // dayLabel：平板点选日历某天后右栏切到「当日流水」，标题显示今天/昨天/日期并提供「返回本月」
     val tabletDay = selectedDate?.takeIf { it.startsWith(month) }
-    val listHead: @Composable (Boolean, Boolean, String?) -> Unit = { showMonthNav, viewToggle, dayLabel ->
+    val listHead: @Composable (Boolean, Boolean, String?) -> Unit = { showMonthNav, showCalendarButton, dayLabel ->
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -339,11 +337,7 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.width(6.dp))
             }
-            if (viewToggle) {
-                WideViewTab("表格", selected = tabletTable && !calendarView) { tabletTable = true; calendarView = false }
-                Spacer(Modifier.width(6.dp))
-                WideViewTab("卡片", selected = !tabletTable && !calendarView) { tabletTable = false; calendarView = false }
-            } else {
+            if (showCalendarButton) {
                 CircleIconButton(
                     icon = Icons.Rounded.CalendarMonth,
                     contentDescription = if (calendarView) "切换到流水列表" else "切换到日历账单视图",
@@ -472,6 +466,9 @@ fun HomeScreen(
     val activeDate = selectedDate?.takeIf { it.startsWith(month) }
         ?: calendarGroups.firstOrNull()?.date
         ?: if (isCurrentMonth) today else "$month-01"
+    // 平板账单日历默认高亮今天；点选过某天后跟随选中日
+    val tabletActiveDate = selectedDate?.takeIf { it.startsWith(month) }
+        ?: if (isCurrentMonth) today else calendarGroups.firstOrNull()?.date ?: "$month-01"
 
     val emptyItem: @Composable () -> Unit = {
         val monthEmpty = !searchAllMonths && monthTx.isEmpty()
@@ -584,7 +581,7 @@ fun HomeScreen(
                     BillCalendar(
                         month = month,
                         groups = calendarGroups,
-                        selectedDate = activeDate,
+                        selectedDate = tabletActiveDate,
                         today = today,
                         // 点同一天再次点击 = 取消选中，右栏回到整月流水
                         onSelectDate = { selectedDate = if (selectedDate == it) null else it },
@@ -620,7 +617,7 @@ fun HomeScreen(
                 val seenTableRows = remember(month, filter) { mutableSetOf<String>() }
                 // 点选日历某天：右栏只看当天的流水；未选日期时保持整月列表
                 val rightTx = if (tabletDay != null) filtered.filter { it.date == tabletDay } else filtered
-                listHead(false, true, tabletDay?.let { Dates.relativeDayLabel(it) })
+                listHead(false, false, tabletDay?.let { Dates.relativeDayLabel(it) })
                 chips(true)
                 Spacer(Modifier.height(QzSpacing.CardGap))
                 if (!keywordActive && searchOpen && recentSearches.isNotEmpty()) {
@@ -645,7 +642,7 @@ fun HomeScreen(
                             )
                         }
                     }
-                } else if (tabletTable && !calendarView) {
+                } else {
                     TabletTransactionTable(
                         transactions = rightTx,
                         categoriesById = categoriesById,
@@ -659,26 +656,6 @@ fun HomeScreen(
                         highlightIds = recentTxIds,
                         emptyText = if (tabletDay != null) "这天没有账单" else "没有符合条件的流水",
                     )
-                } else {
-                    val dayGroup = calendarGroups.firstOrNull { it.date == (tabletDay ?: activeDate) }
-                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = QzSpacing.DockListBottom)) {
-                        if (dayGroup == null) {
-                            item { EmptyHint(emoji = "🍃", title = "这天没有账单", hint = "点其他日期看看，或看看全部流水。") }
-                        } else {
-                            item(key = dayGroup.date) {
-                                DayCard(
-                                    group = dayGroup,
-                                    categoriesById = categoriesById,
-                                    accountsById = accountsById,
-                                    onEdit = onEdit,
-                                    onDelete = { tx -> deleteWithMotion(tx) },
-                                    onShowDetail = { type, date -> openDayDetail(type, date) },
-                                    keyword = debouncedKeyword,
-                                    swipeState = swipeActions,
-                                )
-                            }
-                        }
-                    }
                 }
             }
             }
@@ -759,7 +736,7 @@ fun HomeScreen(
                         QuickActions(onAdd = onAdd, onOpenBudget = onOpenBudget)
                     }
                 }
-                item(key = "listHead") { listHead(true, false, null) }
+                item(key = "listHead") { listHead(true, true, null) }
                 item(key = "chips") { chips(false) }
                 if (searchOpen && !keywordActive && recentSearches.isNotEmpty()) {
                     item(key = "recent") {
@@ -1611,22 +1588,6 @@ fun DayCard(
                 Box(Modifier.fillMaxWidth().padding(start = 54.dp).height(1.dp).background(c.line.copy(alpha = 0.75f)))
             }
         }
-    }
-}
-
-@Composable
-private fun WideViewTab(text: String, selected: Boolean, onClick: () -> Unit) {
-    val c = Qz.colors
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) c.lime else c.surface)
-            .hapticClick(onClick = onClick)
-            .heightIn(min = QzSpacing.MinTouch - 2.dp)
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, color = if (selected) (if (c.dark) c.limeInk else Color.White) else c.ink2, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
     }
 }
 

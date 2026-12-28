@@ -3,6 +3,10 @@ package com.xiaoman.ledger.ui
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -53,8 +57,20 @@ fun NotificationSettingsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
         vm.updateNotifyPrefs(next)
     }
 
+    var hasPermission by remember { mutableStateOf(Reminders.canNotify(context)) }
+    // 从系统设置返回时刷新实际通知权限 / 系统开关状态
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) hasPermission = Reminders.canNotify(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) update(draft.copy(enabled = true)) else toast(context, "没有通知权限，无法开启提醒")
+        hasPermission = Reminders.canNotify(context)
+        if (granted) update(draft.copy(enabled = true)) else toast(context, "没有通知权限，请在系统设置中允许青账发送通知")
     }
 
     fun toggleEnabled(enabled: Boolean) {
@@ -66,6 +82,15 @@ fun NotificationSettingsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (!hasPermission) {
+            // 权限已授予但系统里关掉了应用通知：直接跳到系统通知设置
+            toast(context, "请在系统设置中允许青账发送通知")
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
+                )
+            }
         } else {
             update(draft.copy(enabled = true))
         }
@@ -82,7 +107,14 @@ fun NotificationSettingsScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                         Text("开启提醒", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Text("所有提醒都在本机生成，不联网、不上传", color = c.ink3, fontSize = 11.sp)
                     }
-                    QzSwitch(checked = draft.enabled, onCheckedChange = { toggleEnabled(it) })
+                    QzSwitch(checked = draft.enabled && hasPermission, onCheckedChange = { toggleEnabled(it) })
+                }
+                if (!hasPermission) {
+                    Text(
+                        "系统通知权限未开启：打开开关授权，或在系统设置里允许青账发送通知",
+                        color = c.danger, fontSize = 11.sp, lineHeight = 16.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))

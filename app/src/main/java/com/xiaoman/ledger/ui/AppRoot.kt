@@ -2,6 +2,9 @@ package com.xiaoman.ledger.ui
 
 import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
@@ -78,6 +81,7 @@ import com.xiaoman.ledger.BuildConfig
 import com.xiaoman.ledger.data.AuthState
 import com.xiaoman.ledger.data.CloudUser
 import com.xiaoman.ledger.data.DeletedSnapshot
+import com.xiaoman.ledger.notify.Reminders
 import com.xiaoman.ledger.data.LedgerData
 import com.xiaoman.ledger.data.LedgerSyncCodec
 import com.xiaoman.ledger.data.LedgerViewModel
@@ -168,6 +172,17 @@ fun AppRoot(
         // 检查更新：点击后原地检查，结果用 toast / 更新提示弹窗，不再跳转页面
         val appContext = LocalContext.current
         val appScope = rememberCoroutineScope()
+        // Android 13+ 首次启动主动申请通知权限（只自动问一次）；授权后立刻按通知设置排期
+        val notifyPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) vm.updateNotifyPrefs(vm.notifyPrefs.value)
+        }
+        LaunchedEffect(Unit) {
+            delay(700)
+            if (Reminders.shouldRequestPermission(appContext)) {
+                Reminders.markPermissionAsked(appContext)
+                notifyPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
         var updateChecking by remember { mutableStateOf(false) }
         var updatePrompt by remember { mutableStateOf<UpdateInfo?>(null) }
         // 自动检查发现的可用新版本（同时缓存在本机偏好设置里），用于「我的」入口提示
