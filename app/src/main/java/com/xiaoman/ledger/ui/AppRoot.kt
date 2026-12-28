@@ -964,12 +964,13 @@ fun AppRoot(
                         QzPage.SyncIssues -> QzPageSheet(
                             onDismiss = { overlay = null },
                             maxHeightFraction = 0.9f,
-                            contentHeightDp = if (syncIssues.isEmpty()) 360.dp else 380.dp + 230.dp * syncIssues.size,
+                            contentHeightDp = if (syncIssues.isEmpty()) 360.dp else 470.dp + 300.dp * syncIssues.size,
                             extraWide = wide,
                             visible = sheetVisible,
                         ) {
                             SyncIssuesScreen(
                                 issues = syncIssues,
+                                data = data,
                                 localExists = { issue ->
                                     LedgerSyncCodec.snapshotRecord(data, issue.kind, issue.recordId) != null
                                 },

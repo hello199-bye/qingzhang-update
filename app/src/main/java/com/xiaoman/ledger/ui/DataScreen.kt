@@ -437,6 +437,16 @@ fun DataScreen(vm: LedgerViewModel, onBack: () -> Unit, inSheet: Boolean = false
                 if (vm.linkRefund(cand.expenseId, cand.incomeId)) feedback.success("已合并为一笔净额")
                 else feedback.error("这对流水状态已变化，无法合并")
             },
+            onMergeAll = {
+                val targets = refundCandidates
+                val failed = targets.filterNot { cand -> vm.linkRefund(cand.expenseId, cand.incomeId) }
+                refundCandidates = failed
+                if (failed.isEmpty()) {
+                    feedback.success("已全部合并 ${targets.size} 笔为净额")
+                } else {
+                    feedback.error("已合并 ${targets.size - failed.size} 笔，${failed.size} 笔状态已变化未合并")
+                }
+            },
             onIgnore = { cand ->
                 vm.ignoreRefundPair(cand.expenseId, cand.incomeId)
                 refundCandidates = refundCandidates.filterNot { it.key == cand.key }

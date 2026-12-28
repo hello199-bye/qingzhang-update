@@ -148,7 +148,7 @@ fun TransactionEditorScreen(
     val txAdjustments = remember(data.adjustments, existing?.id) {
         data.adjustments.filter { it.transactionId == existing?.id }
     }
-    val linkedRefundAdjustment = remember(txAdjustments) { RefundMerge.linkedRefund(txAdjustments) }
+    val linkedRefundAdjustments = remember(txAdjustments) { RefundMerge.linkedRefunds(txAdjustments) }
     val normalAdjustments = remember(txAdjustments) { txAdjustments.filter { it.linkedTransaction == null } }
     val splitTotal = splitRows.sumOf { Money.parseAmountToCents(it.amountText) ?: 0L }
     val splitValid = splitRows.size >= 2 && splitRows.all { it.categoryId.isNotBlank() && (Money.parseAmountToCents(it.amountText) ?: 0L) > 0 } &&
@@ -524,13 +524,13 @@ fun TransactionEditorScreen(
             Text("到账后冲减原支出，不计收入。", color = c.ink3, fontSize = 12.sp, lineHeight = if (wide) 16.sp else TextUnit.Unspecified)
             Spacer(Modifier.height(if (wide) 6.dp else 8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val linked = linkedRefundAdjustment
-                if (linked != null) {
+                if (linkedRefundAdjustments.isNotEmpty()) {
                     LinkedRefundCard(
                         expense = existing,
-                        adjustment = linked,
+                        adjustments = linkedRefundAdjustments,
                         accountsById = accountsById,
-                        onUnlink = { onUnlinkRefund(existing.id) },
+                        onUnlink = { adjustment -> onDeleteAdjustment(adjustment.id) },
+                        onUnlinkAll = { onUnlinkRefund(existing.id) },
                     )
                 }
                 normalAdjustments.forEach { adjustment ->
@@ -542,38 +542,34 @@ fun TransactionEditorScreen(
                     )
                 }
                 val remainingTotal = (existing.amount - txAdjustments.sumOf { it.amount }).coerceAtLeast(0)
-                if (linked == null || remainingTotal > 0) {
+                if (remainingTotal > 0) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (linked == null) {
-                            Text(
-                                "关联退款",
-                                color = c.limeDeep,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(c.limeSoft)
-                                    .hapticClick { showRefundPicker = true }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                            )
-                        }
-                        if (remainingTotal > 0) {
-                            Text(
-                                "＋ 登记退款 / 报销",
-                                color = c.limeDeep,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(c.limeSoft)
-                                    .hapticClick { creatingAdjustment = true }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                            )
-                        }
+                        Text(
+                            if (linkedRefundAdjustments.isEmpty()) "关联退款" else "再关联退款",
+                            color = c.limeDeep,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(c.limeSoft)
+                                .hapticClick { showRefundPicker = true }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                        Text(
+                            "＋ 登记退款 / 报销",
+                            color = c.limeDeep,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(c.limeSoft)
+                                .hapticClick { creatingAdjustment = true }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
                     }
                 }
             }
@@ -883,9 +879,9 @@ fun TransactionEditorScreen(
             expense = existing,
             data = data,
             onDismiss = { showRefundPicker = false },
-            onPick = { income ->
+            onPick = { incomes ->
                 showRefundPicker = false
-                onLinkRefund(existing.id, income.id)
+                incomes.forEach { income -> onLinkRefund(existing.id, income.id) }
             },
         )
     }

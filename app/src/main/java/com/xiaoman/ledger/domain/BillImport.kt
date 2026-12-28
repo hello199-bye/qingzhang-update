@@ -440,7 +440,7 @@ object BillImport {
         text.trim().lowercase().replace(RE_WHITESPACE, "")
 
     /**
-     * 导入后检测疑似退款：同一商户、日期相差不超过 7 天、收入金额 <= 支出金额。
+     * 导入后检测疑似退款：同一商户、日期相差不超过 7 天，同一笔支出可分次退款（多笔收入合计 <= 支出剩余可退金额）。
      * 同批导入的支出 / 收入优先配对；也兼顾账单里只有退款、对应支出已在账本里的情况（按备注包含商户名匹配）。
      */
     private fun detectRefundPairs(
@@ -451,6 +451,13 @@ object BillImport {
         val newExpenses = created.filter { it.type == "expense" }
         val newIncomes = created.filter { it.type == "income" }
         if (newIncomes.isEmpty()) return emptyList()
+        val capacityCache = HashMap<String, Long>()
+        fun capacityOf(exp: Transaction): Long = capacityCache.getOrPut(exp.id) {
+            val offset = data.adjustments
+                .filter { it.transactionId == exp.id }
+                .sumOf { maxOf(0L, it.receivedAmount) }
+            (exp.amount - offset).coerceIn(0L, exp.amount)
+        }
         val pairs = ArrayList<Triple<Int, Transaction, Transaction>>()
         for (inc in newIncomes) {
             val merchant = merchantByTx[inc.id]?.trim().orEmpty()
@@ -458,14 +465,14 @@ object BillImport {
             if (key.isEmpty()) continue
             val incDay = Dates.dayNumber(inc.date)
             for (exp in newExpenses) {
-                if (inc.amount > exp.amount) continue
+                if (inc.amount > capacityOf(exp)) continue
                 if (merchantKey(merchantByTx[exp.id].orEmpty()) != key) continue
                 val gap = kotlin.math.abs(incDay - Dates.dayNumber(exp.date)).toInt()
                 if (gap <= 7) pairs.add(Triple(gap, exp, inc))
             }
             if (key.length >= 2) {
                 for (exp in data.transactions) {
-                    if (exp.type != "expense" || inc.amount > exp.amount) continue
+                    if (exp.type != "expense" || inc.amount > capacityOf(exp)) continue
                     if (!merchantKey(exp.note).contains(key)) continue
                     val gap = kotlin.math.abs(incDay - Dates.dayNumber(exp.date)).toInt()
                     if (gap <= 7) pairs.add(Triple(gap + 100, exp, inc))
@@ -474,12 +481,15 @@ object BillImport {
         }
         if (pairs.isEmpty()) return emptyList()
         pairs.sortWith(compareBy({ it.first }, { it.second.date }, { it.third.date }))
-        val usedExp = HashSet<String>()
+        // 每笔收入只能关联一次；同一笔支出可以分次退款，累计不超过剩余可退金额
         val usedInc = HashSet<String>()
+        val matchedAmount = HashMap<String, Long>()
         val out = ArrayList<RefundCandidate>()
         for ((score, exp, inc) in pairs) {
-            if (exp.id in usedExp || inc.id in usedInc) continue
-            usedExp.add(exp.id)
+            if (inc.id in usedInc) continue
+            val matched = matchedAmount[exp.id] ?: 0L
+            if (matched + inc.amount > capacityOf(exp)) continue
+            matchedAmount[exp.id] = matched + inc.amount
             usedInc.add(inc.id)
             val gap = kotlin.math.abs(Dates.dayNumber(inc.date) - Dates.dayNumber(exp.date)).toInt()
             out.add(RefundCandidate(exp.id, inc.id, merchantByTx[inc.id]?.trim().orEmpty(), gap))

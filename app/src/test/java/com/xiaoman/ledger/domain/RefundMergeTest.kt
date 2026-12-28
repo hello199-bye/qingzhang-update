@@ -69,6 +69,49 @@ class RefundMergeTest {
     }
 
     @Test
+    fun linksMultiplePartialRefundsToSameExpense() {
+        val second = income.copy(id = "inc2", amount = 75, date = "2026-12-03", note = "美团外卖 部分退款")
+        val third = income.copy(id = "inc3", amount = 1, date = "2026-12-04")
+        val data = base.copy(transactions = listOf(expense, income, second, third))
+
+        val once = RefundMerge.link(data, "exp", "inc", now = 1_000L)!!
+        assertEquals(125L, RefundMerge.linkedRefundAmount(once.adjustments))
+        val twice = RefundMerge.link(once, "exp", "inc2", now = 2_000L)!!
+        assertEquals(2, twice.adjustments.size)
+        assertEquals(listOf("exp", "inc3"), twice.transactions.map { it.id })
+        assertEquals(200L, RefundMerge.linkedRefundAmount(twice.adjustments))
+        assertEquals(200L, RefundMerge.linkedRefunds(twice.adjustments).sumOf { it.linkedTransaction!!.amount })
+        assertEquals(0L, RefundMerge.netExpenseAmount(twice.transactions.first { it.id == "exp" }, twice.adjustments))
+        val totals = LedgerMath.sumTotals(twice.transactions, twice.adjustments)
+        assertEquals(0L, totals.expense)
+        assertEquals(1L, totals.income) // 未关联的 1 分收入仍作为普通收入
+
+        // 累计退款不能超过原支出
+        assertNull(RefundMerge.link(twice, "exp", "inc3", now = 3_000L))
+
+        // 持久化后仍保留多条关联退款
+        val decoded = LedgerStore.decode(LedgerStore.encode(twice))!!
+        assertEquals(2, decoded.adjustments.size)
+        assertEquals(setOf("inc", "inc2"), decoded.adjustments.mapNotNull { it.linkedTransaction?.id }.toSet())
+        assertEquals(0L, LedgerMath.sumTotals(decoded.transactions, decoded.adjustments).expense)
+
+        // 只取消其中一笔：对应的那笔收入还原，另一笔仍保持关联
+        val firstAdj = twice.adjustments.first { it.linkedTransaction?.id == "inc" }
+        val unlinkedOne = RefundMerge.unlink(twice, "exp", firstAdj.id)!!
+        assertEquals(setOf("exp", "inc", "inc3"), unlinkedOne.transactions.map { it.id }.toSet())
+        assertEquals(1, unlinkedOne.adjustments.size)
+        assertEquals(75L, RefundMerge.linkedRefundAmount(unlinkedOne.adjustments))
+        val oneTotals = LedgerMath.sumTotals(unlinkedOne.transactions, unlinkedOne.adjustments)
+        assertEquals(125L, oneTotals.expense)
+        assertEquals(126L, oneTotals.income) // 还原的 125 + 未关联的 1
+
+        // 取消全部：两笔收入都还原
+        val unlinkedAll = RefundMerge.unlink(twice, "exp")!!
+        assertEquals(setOf("exp", "inc", "inc2", "inc3"), unlinkedAll.transactions.map { it.id }.toSet())
+        assertTrue(unlinkedAll.adjustments.isEmpty())
+    }
+
+    @Test
     fun linkRejectsInvalidPairs() {
         assertNull(RefundMerge.link(base, "inc", "exp"))
         assertNull(RefundMerge.link(base, "exp", "exp"))
@@ -148,5 +191,35 @@ class RefundMergeTest {
         assertEquals("old_exp", cand.expenseId)
         assertEquals(build.transactions.single().id, cand.incomeId)
         assertEquals(2, cand.gapDays)
+    }
+
+    @Test
+    fun detectsMultiplePartialRefundsForOneExpense() {
+        val rows = listOf(
+            wechatHeader,
+            listOf("2026-12-01 12:30:00", "商户消费", "美团外卖", "午餐", "支出", "¥20.00", "零钱", "支付成功", "M1", ""),
+            listOf("2026-12-03 09:00:00", "退款", "美团外卖", "退款", "收入", "¥12.50", "零钱", "已存入零钱", "M2", ""),
+            listOf("2026-12-04 10:00:00", "退款", "美团外卖", "退款", "收入", "¥7.50", "零钱", "已存入零钱", "M3", ""),
+            listOf("2026-12-02 10:00:00", "退款", "饿了么", "退款", "收入", "¥3.00", "零钱", "已存入零钱", "M4", ""),
+        )
+        val parsed = BillImport.parseRows(rows)!!
+        val build = BillImport.build(
+            parsed,
+            LedgerData(accounts = accounts, categories = categories),
+            BillImport.DEFAULT_RULES,
+            baseTime = 1_000L,
+        )
+        val cands = build.suspectedRefunds
+        assertEquals(2, cands.size)
+        assertEquals(setOf(cands[0].expenseId, cands[1].expenseId).size, 1)
+        val refundTotal = cands.sumOf { cand -> build.transactions.first { it.id == cand.incomeId }.amount }
+        assertEquals(2_000L, refundTotal)
+        // 逐条合并后同一支出可合计为全额退款
+        var data = LedgerData(accounts = accounts, categories = categories, transactions = build.transactions)
+        cands.forEach { cand ->
+            data = RefundMerge.link(data, cand.expenseId, cand.incomeId, now = 1_000L)!!
+        }
+        assertEquals(2, data.adjustments.size)
+        assertEquals(0L, LedgerMath.sumTotals(data.transactions, data.adjustments).expense)
     }
 }

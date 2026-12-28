@@ -43,7 +43,7 @@ import com.xiaoman.ledger.domain.RefundMerge
 import kotlin.math.abs
 
 /**
- * 选择一笔收入作为某笔支出的退款（只列出金额不超过支出、尚未被关联的收入，按日期接近程度排序）。
+ * 选择一笔或多笔收入作为某笔支出的退款（只列出金额不超过剩余可关联额度的收入，按日期接近程度排序）。
  * 采用现有 FormDialog 与苹果风圆角卡片样式，界面其余部分不变。
  */
 @Composable
@@ -51,40 +51,79 @@ fun RefundPickerDialog(
     expense: Transaction,
     data: LedgerData,
     onDismiss: () -> Unit,
-    onPick: (Transaction) -> Unit,
+    onPick: (List<Transaction>) -> Unit,
 ) {
     val c = Qz.colors
     val categoriesById = remember(data.categories) { data.categories.associateBy { it.id } }
     val accountsById = remember(data.accounts) { data.accounts.associateBy { it.id } }
     val expenseDay = remember(expense.date) { Dates.dayNumber(expense.date) }
-    val incomes = remember(data.transactions, expense.id, expense.amount, expenseDay) {
-        data.transactions
-            .filter { it.type == "income" && it.amount in 1..expense.amount }
+    val myAdjustments = remember(data.adjustments, expense.id) {
+        data.adjustments.filter { it.transactionId == expense.id }
+    }
+    val alreadyLinked = remember(myAdjustments) { RefundMerge.linkedRefunds(myAdjustments) }
+    val remaining = remember(expense.amount, myAdjustments) {
+        RefundMerge.refundableRemaining(expense, myAdjustments)
+    }
+    val incomes = remember(data.transactions, expense.id, remaining, expenseDay) {
+        if (remaining <= 0) emptyList()
+        else data.transactions
+            .filter { it.type == "income" && it.amount in 1..remaining }
             .sortedWith(
                 compareBy<Transaction> { abs(Dates.dayNumber(it.date) - expenseDay) }
                     .thenByDescending { it.date }
                     .thenByDescending { it.createdAt },
             )
     }
-    var selectedId by remember(expense.id) { mutableStateOf<String?>(null) }
-    val selected = incomes.firstOrNull { it.id == selectedId }
+    var selectedIds by remember(expense.id) { mutableStateOf<Set<String>>(emptySet()) }
+    val selected = incomes.filter { it.id in selectedIds }
+    val selectedTotal = selected.sumOf { it.amount }
+    val overLimit = selectedTotal > remaining
+    val canConfirm = selected.isNotEmpty() && !overLimit
 
     FormDialog(
         title = "关联退款",
         onDismiss = onDismiss,
-        onConfirm = { selected?.let(onPick) },
-        confirmText = "确认关联",
-        confirmEnabled = selected != null,
+        onConfirm = { if (canConfirm) onPick(selected) },
+        confirmText = if (selected.isEmpty()) "确认关联" else "确认关联 ${selected.size} 笔",
+        confirmEnabled = canConfirm,
     ) {
+        val alreadyText = if (alreadyLinked.isNotEmpty()) {
+            "已关联 ${alreadyLinked.size} 笔退款（¥${Money.formatCents(RefundMerge.linkedRefundAmount(myAdjustments).coerceAtMost(expense.amount))}）。"
+        } else ""
         Text(
-            "选择一笔收入作为这笔支出的退款，合并后按净额显示（支出 ¥${Money.formatCents(expense.amount)} 减退款）。" +
-                "分类、账户、日期以原支出为准。",
+            "${alreadyText}可选择一笔或多笔收入作为这笔支出的退款，合计不超过剩余可关联 ¥${Money.formatCents(remaining)}。" +
+                "合并后按净额显示（支出 ¥${Money.formatCents(expense.amount)} 减全部退款），分类、账户、日期以原支出为准。",
             color = c.ink3,
             fontSize = 12.sp,
             lineHeight = 17.sp,
         )
-        Spacer(Modifier.height(10.dp))
-        if (incomes.isEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (remaining <= 0) "这笔支出已全额退款"
+            else "已选 ${selected.size} 笔 · 合计 ¥${Money.formatCents(selectedTotal)} / 剩余可关联 ¥${Money.formatCents(remaining)}",
+            color = if (overLimit) c.danger else c.ink2,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Spacer(Modifier.height(8.dp))
+        if (remaining <= 0) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(c.inset)
+                    .padding(horizontal = 14.dp, vertical = 16.dp),
+            ) {
+                Text("已全额退款", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "这笔支出已关联的退款合计达到原支出金额，无需再关联；如需调整可先取消某笔关联。",
+                    color = c.ink3,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                )
+            }
+        } else if (incomes.isEmpty()) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -95,7 +134,7 @@ fun RefundPickerDialog(
                 Text("没有可关联的收入", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "需要一笔金额不超过 ¥${Money.formatCents(expense.amount)} 的收入流水；可先补记这笔退款收入再回来关联。",
+                    "需要金额不超过 ¥${Money.formatCents(remaining)} 的收入流水；可先补记这笔退款收入再回来关联。",
                     color = c.ink3,
                     fontSize = 11.5.sp,
                     lineHeight = 16.sp,
@@ -110,7 +149,7 @@ fun RefundPickerDialog(
                 verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 incomes.forEach { income ->
-                    val selectedRow = income.id == selectedId
+                    val selectedRow = income.id in selectedIds
                     val category = income.categoryId?.let { categoriesById[it] }
                     val detail = buildString {
                         append(Dates.shortDate(income.date))
@@ -123,7 +162,9 @@ fun RefundPickerDialog(
                             .clip(RoundedCornerShape(16.dp))
                             .background(if (selectedRow) c.sheet else c.inset)
                             .qzRowSelectableBorder(selectedRow, c)
-                            .hapticClick { selectedId = income.id }
+                            .hapticClick {
+                                selectedIds = if (selectedRow) selectedIds - income.id else selectedIds + income.id
+                            }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -147,12 +188,20 @@ fun RefundPickerDialog(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            "¥" + Money.formatCents(income.amount),
-                            color = c.income,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                "¥" + Money.formatCents(income.amount),
+                                color = c.income,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                if (selectedRow) "已选" else "选择",
+                                color = if (selectedRow) c.limeDeep else c.ink3,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
             }
@@ -163,19 +212,21 @@ fun RefundPickerDialog(
 private fun Modifier.qzRowSelectableBorder(selected: Boolean, c: QzColors): Modifier =
     if (selected) this.then(Modifier.background(c.limeSoft.copy(alpha = 0.55f))) else this
 
-/** 已关联退款的详情卡片：展示原始两笔记录与净额，可取消关联恢复为两笔 */
+/** 已关联退款的详情卡片：展示原支出、所有退款收入与合并净额，可单独或全部取消关联 */
 @Composable
 fun LinkedRefundCard(
     expense: Transaction,
-    adjustment: Adjustment,
+    adjustments: List<Adjustment>,
     accountsById: Map<String, Account>,
-    onUnlink: () -> Unit,
+    onUnlink: (Adjustment) -> Unit,
+    onUnlinkAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = Qz.colors
-    val income = adjustment.linkedTransaction ?: return
+    val linked = adjustments.filter { it.linkedTransaction != null }
+    if (linked.isEmpty()) return
     val hl = AppleStyle.highlight(c.dark)
-    val refund = adjustment.receivedAmount.coerceAtMost(adjustment.amount).coerceAtLeast(0L)
+    val refund = RefundMerge.linkedRefundAmount(linked).coerceAtMost(expense.amount)
     val net = (expense.amount - refund).coerceAtLeast(0L)
     Column(
         modifier = modifier
@@ -186,6 +237,10 @@ fun LinkedRefundCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("关联退款", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (linked.size > 1) {
+                Spacer(Modifier.width(6.dp))
+                Text("${linked.size} 笔", color = c.ink3, fontSize = 10.5.sp)
+            }
             Spacer(Modifier.weight(1f))
             Text(
                 "已退款 ¥${Money.formatCents(refund)}",
@@ -208,15 +263,19 @@ fun LinkedRefundCard(
             note = expense.note,
             accountName = accountsById[expense.accountId]?.name,
         )
-        Spacer(Modifier.height(7.dp))
-        RefundRecordLine(
-            label = "退款收入",
-            amountText = "+¥" + Money.formatCents(income.amount),
-            amountColor = c.income,
-            date = income.date,
-            note = income.note,
-            accountName = accountsById[income.accountId]?.name,
-        )
+        linked.forEachIndexed { index, adjustment ->
+            val income = adjustment.linkedTransaction ?: return@forEachIndexed
+            Spacer(Modifier.height(7.dp))
+            RefundRecordLine(
+                label = if (linked.size > 1) "退款收入 ${index + 1}" else "退款收入",
+                amountText = "+¥" + Money.formatCents(income.amount),
+                amountColor = c.income,
+                date = income.date,
+                note = income.note,
+                accountName = accountsById[income.accountId]?.name,
+                onRemove = { onUnlink(adjustment) },
+            )
+        }
         Spacer(Modifier.height(9.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.line.copy(alpha = 0.7f)))
         Spacer(Modifier.height(9.dp))
@@ -231,14 +290,14 @@ fun LinkedRefundCard(
                 )
             }
             Text(
-                "取消关联",
+                if (linked.size > 1) "全部取消" else "取消关联",
                 color = c.danger,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(c.sheet)
-                    .hapticClick(onClick = onUnlink)
+                    .hapticClick(onClick = onUnlinkAll)
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             )
         }
@@ -253,6 +312,7 @@ private fun RefundRecordLine(
     date: String,
     note: String,
     accountName: String?,
+    onRemove: (() -> Unit)? = null,
 ) {
     val c = Qz.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -275,7 +335,22 @@ private fun RefundRecordLine(
             )
         }
         Spacer(Modifier.width(8.dp))
-        Text(amountText, color = amountColor, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+        Column(horizontalAlignment = Alignment.End) {
+            Text(amountText, color = amountColor, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+            if (onRemove != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "取消",
+                    color = c.ink3,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .hapticClick(onClick = onRemove)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
     }
 }
 
@@ -288,6 +363,7 @@ fun RefundSuggestionDialog(
     candidates: List<BillImport.RefundCandidate>,
     data: LedgerData,
     onMerge: (BillImport.RefundCandidate) -> Unit,
+    onMergeAll: () -> Unit,
     onIgnore: (BillImport.RefundCandidate) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -379,7 +455,28 @@ fun RefundSuggestionDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("稍后再说", color = c.ink2, fontSize = 14.sp) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(onClick = onDismiss) { Text("稍后再说", color = c.ink2, fontSize = 14.sp) }
+                if (visible.size > 1) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(AppleStyle.pillBg(c.dark))
+                            .hapticClick(onClick = onMergeAll)
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            "全部合并",
+                            color = AppleStyle.pillFg(c.dark),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
         },
     )
 }

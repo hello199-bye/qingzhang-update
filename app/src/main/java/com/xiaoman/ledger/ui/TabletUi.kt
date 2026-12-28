@@ -432,7 +432,7 @@ private fun TabletTableRow(
     }
     val accountText = if (isTransfer) "${account?.name ?: "未知"} → ${toAccount?.name ?: "未知"}" else account?.name ?: "未知账户"
     val net = remember(tx.amount, adjustments) { LedgerMath.netAmount(tx, adjustments) }
-    val linkedRefund = remember(adjustments) { RefundMerge.linkedRefund(adjustments) }
+    val linkedRefunds = remember(adjustments) { RefundMerge.linkedRefunds(adjustments) }
     val amountColor = when (tx.type) {
         "income" -> c.income
         "transfer" -> c.ink2
@@ -441,14 +441,14 @@ private fun TabletTableRow(
     val hasRefund = adjustments.any { it.kind == "refund" }
     val hasReimburse = adjustments.any { it.kind == "reimbursement" }
     val badge = when {
-        linkedRefund != null -> "退"
+        linkedRefunds.isNotEmpty() -> "退"
         hasRefund && hasReimburse -> "退/报"
         hasRefund -> "退"
         hasReimburse -> "报"
         else -> ""
     }
-    val adjustText = if (linkedRefund != null) {
-        RefundMerge.refundTagText(linkedRefund.receivedAmount.coerceAtMost(linkedRefund.amount).coerceAtLeast(0L))
+    val adjustText = if (linkedRefunds.isNotEmpty()) {
+        RefundMerge.refundTagText(RefundMerge.linkedRefundAmount(adjustments).coerceAtMost(tx.amount))
     } else if (badge.isEmpty()) {
         ""
     } else {

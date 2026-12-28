@@ -210,9 +210,9 @@ private fun SearchHitRow(
 ) {
     val c = Qz.colors
     val isTransfer = tx.type == "transfer"
-    val linkedRefund = RefundMerge.linkedRefund(adjustments)
-    val refundAmount = linkedRefund?.let { it.receivedAmount.coerceAtMost(it.amount).coerceAtLeast(0L) } ?: 0L
-    val displayAmount = if (linkedRefund != null) LedgerMath.netAmount(tx, adjustments) else tx.amount
+    val linkedRefunds = RefundMerge.linkedRefunds(adjustments)
+    val refundAmount = RefundMerge.linkedRefundAmount(adjustments).coerceAtMost(tx.amount)
+    val displayAmount = if (linkedRefunds.isNotEmpty()) LedgerMath.netAmount(tx, adjustments) else tx.amount
     val title = if (isTransfer) "转账" else category?.name ?: "未分类"
     val from = accountsById[tx.accountId]?.name
     val to = tx.toAccountId?.let { accountsById[it]?.name }

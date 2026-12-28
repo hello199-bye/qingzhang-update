@@ -914,8 +914,8 @@ fun HomeScreen(
             expense = expense,
             data = data,
             onDismiss = { refundPickerFor = null },
-            onPick = { income ->
-                onLinkRefund(expense.id, income.id)
+            onPick = { incomes ->
+                incomes.forEach { income -> onLinkRefund(expense.id, income.id) }
                 refundPickerFor = null
             },
         )
@@ -1687,8 +1687,10 @@ fun TransactionRow(
 ) {
     val c = Qz.colors
     val isTransfer = tx.type == "transfer"
-    val linkedRefund = remember(adjustments) { RefundMerge.linkedRefund(adjustments) }
-    val refundAmount = linkedRefund?.let { it.receivedAmount.coerceAtMost(it.amount).coerceAtLeast(0L) } ?: 0L
+    val linkedRefunds = remember(adjustments) { RefundMerge.linkedRefunds(adjustments) }
+    val refundAmount = remember(adjustments, tx.amount) {
+        RefundMerge.linkedRefundAmount(adjustments).coerceAtMost(tx.amount)
+    }
     val title = if (isTransfer) "转账" else category?.name ?: "未分类"
     val from = accountsById[tx.accountId]?.name
     val to = tx.toAccountId?.let { accountsById[it]?.name }
@@ -1712,7 +1714,7 @@ fun TransactionRow(
     val titleText = remember(title, keyword, hl) { highlightMatches(title, keyword, hl) }
     val subtitleText = remember(subtitle, keyword, hl) { highlightMatches(subtitle, keyword, hl) }
     // 关联退款合并：支出按净额（支出减退款）展示
-    val displayAmount = if (linkedRefund != null) LedgerMath.netAmount(tx, adjustments) else tx.amount
+    val displayAmount = if (linkedRefunds.isNotEmpty()) LedgerMath.netAmount(tx, adjustments) else tx.amount
     val (rawAmount, amountColor) = when (tx.type) {
         "income" -> Money.signedIncome(displayAmount) to c.income
         "expense" -> Money.signedExpense(displayAmount) to c.ink
@@ -1845,7 +1847,7 @@ fun TransactionRow(
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false).heroAnchor(anchors.name),
                         )
-                        if (linkedRefund != null) {
+                        if (linkedRefunds.isNotEmpty()) {
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 "退",
@@ -1892,9 +1894,9 @@ fun TransactionRow(
                         onClick()
                     },
                 )
-                if (onLinkRefund != null && linkedRefund == null && tx.type == "expense") {
+                if (onLinkRefund != null && tx.type == "expense" && RefundMerge.refundableRemaining(tx, adjustments) > 0) {
                     DropdownMenuItem(
-                        text = { Text("关联退款", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium) },
+                        text = { Text(if (linkedRefunds.isEmpty()) "关联退款" else "再关联退款", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium) },
                         leadingIcon = {
                             Icon(
                                 painter = painterResource(R.drawable.ic_ui_undo),

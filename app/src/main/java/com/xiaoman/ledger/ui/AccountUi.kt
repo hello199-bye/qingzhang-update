@@ -49,9 +49,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xiaoman.ledger.data.AuthRules
+import com.xiaoman.ledger.data.LedgerData
+import com.xiaoman.ledger.data.LedgerSyncCodec
 import com.xiaoman.ledger.data.LedgerViewModel
 import com.xiaoman.ledger.data.SyncIssue
 import com.xiaoman.ledger.data.SyncTime
+import com.xiaoman.ledger.domain.SyncIssueDigest
+import com.xiaoman.ledger.domain.SyncRecordView
 import kotlinx.coroutines.delay
 
 // ---------------- 修改密码 ----------------
@@ -561,6 +565,7 @@ private fun AccountDialogButton(
 @Composable
 fun SyncIssuesScreen(
     issues: List<SyncIssue>,
+    data: LedgerData,
     localExists: (SyncIssue) -> Boolean,
     canUseCloud: (SyncIssue) -> Boolean,
     onKeepLocal: (SyncIssue) -> Unit,
@@ -621,6 +626,21 @@ fun SyncIssuesScreen(
                 issues.forEach { issue ->
                     val corrupt = issue.type == SyncIssue.TYPE_CLOUD_CORRUPT
                     val hasLocal = localExists(issue)
+                    val localView = if (hasLocal) {
+                        SyncIssueDigest.summarize(
+                            issue.kind,
+                            LedgerSyncCodec.snapshotRecord(data, issue.kind, issue.recordId),
+                            data,
+                        )
+                    } else null
+                    val cloudView = if (issue.cloudDeleted) {
+                        null
+                    } else {
+                        SyncIssueDigest.summarize(issue.kind, issue.cloudData, data)
+                    }
+                    val primaryTitle = localView?.title?.takeIf { it.isNotBlank() }
+                        ?: cloudView?.title?.takeIf { it.isNotBlank() }
+                        ?: kindLabel(issue.kind)
                     val typeLabel = if (corrupt) "云端记录损坏" else "内容对不上"
                     QzCard(contentPadding = PaddingValues(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -637,19 +657,45 @@ fun SyncIssuesScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "${kindLabel(issue.kind)} · 编号 ${issue.recordId.take(14)}${if (issue.recordId.length > 14) "…" else ""}",
+                            primaryTitle,
                             color = c.ink,
-                            fontSize = 13.5.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.height(5.dp))
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "${kindLabel(issue.kind)} · 编号 ${issue.recordId.take(14)}${if (issue.recordId.length > 14) "…" else ""}",
+                            color = c.ink3,
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        SyncVersionBlock(
+                            label = "本地版本",
+                            view = localView,
+                            emptyText = if (hasLocal) "本地记录内容为空或无法读取" else "本地没有这条记录",
+                            other = if (corrupt || issue.cloudDeleted) null else cloudView,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        SyncVersionBlock(
+                            label = "云端版本",
+                            view = if (corrupt || issue.cloudDeleted) null else cloudView,
+                            emptyText = when {
+                                issue.cloudDeleted -> "云端已删除这条记录"
+                                corrupt -> "云端记录损坏，读不出具体内容"
+                                else -> "云端内容无法解析或为空"
+                            },
+                            other = if (corrupt) null else localView,
+                        )
+                        Spacer(Modifier.height(7.dp))
                         Text(
                             when {
-                                corrupt && hasLocal -> "云端这条记录没法解析或类型不认识，读不出来。本地这条还在，没有被覆盖。"
+                                corrupt && hasLocal -> "云端这条记录没法解析或类型不认识，本地这条还在、没有被覆盖。"
                                 corrupt && !hasLocal -> "云端这条记录没法解析或类型不认识，本地也没有对应的有效记录。"
-                                else -> "同一条记录在本地和云端改成了不同内容，更新时间还一样，分不清该听谁的。本地这条原样保留。"
+                                else -> "同一条记录在本地和云端改成了不同内容，更新时间还一样。红色是两边不一样的地方，本地这条原样保留。"
                             },
                             color = c.ink2,
                             fontSize = 11.5.sp,
@@ -686,6 +732,56 @@ fun SyncIssuesScreen(
                         )
                     }
                     Spacer(Modifier.height(10.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyncVersionBlock(
+    label: String,
+    view: SyncRecordView?,
+    emptyText: String,
+    other: SyncRecordView?,
+) {
+    val c = Qz.colors
+    val otherRows = other?.rows?.toMap().orEmpty()
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.inset)
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+    ) {
+        Text(label, color = c.ink3, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+        if (view == null) {
+            Spacer(Modifier.height(3.dp))
+            Text(emptyText, color = c.ink2, fontSize = 11.5.sp, lineHeight = 16.sp)
+        } else {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                view.title,
+                color = c.ink,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            view.rows.forEach { (key, value) ->
+                val changed = other != null && otherRows[key] != null && otherRows[key] != value
+                Row(Modifier.fillMaxWidth().padding(top = 3.dp), verticalAlignment = Alignment.Top) {
+                    Text(key, color = c.ink3, fontSize = 11.sp, modifier = Modifier.width(58.dp))
+                    Text(
+                        value,
+                        color = if (changed) Color(0xFFC95660) else c.ink2,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = if (changed) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }

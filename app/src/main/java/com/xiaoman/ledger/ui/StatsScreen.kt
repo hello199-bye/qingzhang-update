@@ -464,7 +464,7 @@ fun StatsScreen(
     // 月/年把洞察卡提到顶部通栏，其余卡片按左右两栏高度重新分配，让两栏底部尽量齐平
     val wideLeadBlocks: List<@Composable () -> Unit> = when (period) {
         "month" -> buildList {
-            // 平板月视图：收支趋势在最上，其下是收支统计与记账活跃（后两张贴栏底）
+            // 平板月视图：收支趋势在最上，其下是收支统计与记账活跃（自然贴顶、固定间距，不拉伸空白）
             add(comboBlock)
             add(sumHeroBlock)
             add(activityBlock)
@@ -683,8 +683,9 @@ internal fun weekStartISO(today: String): String {
 /**
  * 平板统计页双栏：
  * - 默认：两栏卡片保持自然高度，多出来的一栏把富余高度均分到卡片间距，让两栏底部对齐。
- * - [pinLeftTailToBottom]：左栏第一张卡片贴顶，其余卡片作为一组贴底（组内仍保持 [gap] 间距），
- *   右栏保持自然间距不动；用于月视图「收支趋势」置顶、下面两张下移贴底的效果。
+ * - [pinLeftTailToBottom]：月视图用，左栏各卡片按自然顺序贴顶排列、间距固定为 [gap]，
+ *   不再把富余高度全塞进卡片之间（避免「收支趋势」和下一张卡中间出现一大片空白），
+ *   右栏同步保持自然间距；两栏高度差留在较短一栏的底部。
  */
 @Composable
 private fun WideStatsColumns(
@@ -730,15 +731,9 @@ private fun WideStatsColumns(
             return out
         }
         fun leftYs(): IntArray {
-            if (!pinLeftTailToBottom || left.size < 2) return spreadYs(left)
-            val out = IntArray(left.size)
-            val tailH = left.drop(1).sumOf { it.height } + gapPx * (left.size - 2)
-            var y = (rowH - tailH).coerceAtLeast(left[0].height + gapPx)
-            for (i in 1 until left.size) {
-                out[i] = y
-                y += left[i].height + gapPx
-            }
-            return out
+            // 月视图：左栏不再贴底拉伸，自然贴顶 + 固定间距，避免卡片之间出现大片空白
+            if (pinLeftTailToBottom) return naturalYs(left)
+            return spreadYs(left)
         }
         val ry = if (pinLeftTailToBottom) naturalYs(right) else spreadYs(right)
         layout(width, rowH) {

@@ -218,7 +218,7 @@ object LedgerStore {
         // 父支出已不存在时把原收入还原回流水列表，避免数据丢失
         val adjustments = ArrayList<Adjustment>()
         val restoredIncomes = ArrayList<Transaction>()
-        val linkedExpenses = HashSet<String>()
+        val linkedIncomeIds = HashSet<String>()
         for (raw in input.adjustments) {
             if (raw.transactionId.isBlank() || raw.amount <= 0) continue
             val income = raw.linkedTransaction
@@ -232,7 +232,8 @@ object LedgerStore {
                     }
                     continue
                 }
-                if (!linkedExpenses.add(raw.transactionId)) continue
+                // 同一支出允许分次关联多笔退款；同一笔收入只能被关联一次
+                if (income.id.isNotBlank() && !linkedIncomeIds.add(income.id)) continue
                 val normalizedIncome = normalizeTx(income)
                 adjustments.add(
                     raw.copy(

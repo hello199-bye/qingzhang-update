@@ -966,11 +966,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         return true
     }
 
-    /** 取消支出上的关联退款，恢复成两笔独立流水；成功返回 true */
-    fun unlinkRefund(expenseId: String): Boolean {
+    /** 取消支出上的关联退款（可指定单条 adjustmentId，不传则取消该支出全部），恢复成独立流水；成功返回 true */
+    fun unlinkRefund(expenseId: String, adjustmentId: String? = null): Boolean {
         val current = _data.value
-        if (RefundMerge.unlink(current, expenseId) == null) return false
-        update { state -> RefundMerge.unlink(state, expenseId) ?: state }
+        if (RefundMerge.unlink(current, expenseId, adjustmentId) == null) return false
+        update { state -> RefundMerge.unlink(state, expenseId, adjustmentId) ?: state }
         return true
     }
 
