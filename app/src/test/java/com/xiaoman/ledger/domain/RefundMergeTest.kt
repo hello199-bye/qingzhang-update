@@ -1,6 +1,7 @@
 package com.xiaoman.ledger.domain
 
 import com.xiaoman.ledger.data.Account
+import com.xiaoman.ledger.data.Adjustment
 import com.xiaoman.ledger.data.Budget
 import com.xiaoman.ledger.data.Category
 import com.xiaoman.ledger.data.LedgerData
@@ -136,6 +137,51 @@ class RefundMergeTest {
 
         // 未超额时原样返回（同一对象）
         assertTrue(RefundMerge.fitExpenseRefunds(both, "exp", 300L) === both)
+    }
+
+    @Test
+    fun claimableRemainingCountsPendingAdjustments() {
+        val pending = Adjustment(
+            id = "adj_pending", transactionId = "exp", kind = "reimbursement",
+            amount = 150, receivedAmount = 0, status = "pending",
+        )
+        // 已登记 150（未到账）同样占用额度：剩余 50，125 的退款收入不能再关联
+        assertEquals(50L, RefundMerge.claimableRemaining(expense, listOf(pending)))
+        assertEquals(50L, RefundMerge.refundableRemaining(expense, listOf(pending)))
+        assertNull(RefundMerge.link(base.copy(adjustments = listOf(pending)), "exp", "inc", now = 1_000L))
+        // 全额占用时剩余为 0，任何退款都不能再关联
+        val full = pending.copy(amount = 200)
+        assertEquals(0L, RefundMerge.claimableRemaining(expense, listOf(full)))
+        assertNull(RefundMerge.link(base.copy(adjustments = listOf(full)), "exp", "inc", now = 1_000L))
+        // 未占用完时仍可关联不超过剩余额度的退款
+        val small = Transaction(id = "inc2", type = "income", amount = 50, date = "2026-12-03", categoryId = "income", accountId = "acc")
+        val linked = RefundMerge.link(base.copy(transactions = listOf(expense, income, small), adjustments = listOf(pending)), "exp", "inc2", now = 1_000L)
+        assertTrue(linked != null)
+        // 已登记 150 + 已关联 50 占满 200，剩余额度为 0
+        assertEquals(0L, RefundMerge.claimableRemaining(expense, linked!!.adjustments))
+    }
+
+    @Test
+    fun csvExportIncludesLinkedRefundIncome() {
+        val merged = RefundMerge.link(base, "exp", "inc", now = 1_000L)!!
+        val csv = CsvIo.export(merged)
+        assertTrue(csv.contains("2026-12-01,支出,2.00,餐饮,微信,,美团外卖 · 午餐"))
+        assertTrue(csv.contains("2026-12-02,收入,1.25,退款,微信,,美团外卖 退款"))
+    }
+
+    @Test
+    fun normalizeLedgerRejectsInvalidDates() {
+        val data = LedgerData(
+            accounts = accounts,
+            categories = categories,
+            transactions = listOf(
+                Transaction(id = "good", type = "expense", amount = 100, date = "2026-12-01", categoryId = "food", accountId = "acc"),
+                Transaction(id = "bad1", type = "expense", amount = 100, date = "2026-13-40", categoryId = "food", accountId = "acc"),
+                Transaction(id = "bad2", type = "income", amount = 100, date = "not-a-date", categoryId = "income", accountId = "acc"),
+            ),
+        )
+        val normalized = LedgerStore.normalizeLedger(data)
+        assertEquals(listOf("good"), normalized.transactions.map { it.id })
     }
 
     @Test

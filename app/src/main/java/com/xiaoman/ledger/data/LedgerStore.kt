@@ -6,6 +6,7 @@ import com.xiaoman.ledger.domain.AiAnalysis
 import com.xiaoman.ledger.domain.AiConfig
 import com.xiaoman.ledger.domain.BillImport
 import com.xiaoman.ledger.domain.BillRule
+import com.xiaoman.ledger.domain.Dates
 import com.xiaoman.ledger.domain.NotifyPrefs
 import com.xiaoman.ledger.domain.UpdateInfo
 import kotlinx.serialization.builtins.serializer
@@ -201,7 +202,7 @@ object LedgerStore {
         val defaultAccount = accounts.first().id
 
         fun validTx(tx: Transaction): Boolean =
-            tx.date.length == 10 && tx.amount > 0 &&
+            Dates.isValidISO(tx.date) && tx.amount > 0 &&
                 (tx.type == "expense" || tx.type == "income" || tx.type == "transfer")
         fun normalizeTx(tx: Transaction): Transaction = tx.copy(
             categoryId = tx.categoryId?.takeIf { it in categoryIds },
@@ -255,14 +256,14 @@ object LedgerStore {
                     currency = sub.currency.takeIf { it in setOf("CNY", "USD", "HKD", "JPY") } ?: "CNY",
                     cycle = sub.cycle.takeIf { it in setOf("weekly", "monthly", "quarterly", "yearly", "once") } ?: "monthly",
                     status = sub.status.takeIf { it in setOf("auto", "paused", "ended") } ?: "auto",
-                    startDate = sub.startDate.takeIf { it.length == 10 } ?: todayFallback(),
+                    startDate = sub.startDate.takeIf { Dates.isValidISO(it) } ?: todayFallback(),
                 )
             }
 
-        val recurring = input.recurring.filter { it.id.isNotBlank() && it.amount > 0 && it.nextDate.length == 10 }
+        val recurring = input.recurring.filter { it.id.isNotBlank() && it.amount > 0 && Dates.isValidISO(it.nextDate) }
             .map { rule ->
                 rule.copy(
-                    anchorDate = rule.anchorDate.takeIf { it.length == 10 } ?: rule.nextDate,
+                    anchorDate = rule.anchorDate.takeIf { Dates.isValidISO(it) } ?: rule.nextDate,
                     accountId = rule.accountId.takeIf { it in accountIds } ?: defaultAccount,
                 )
             }

@@ -44,6 +44,7 @@ import com.xiaoman.ledger.data.Transaction
 import com.xiaoman.ledger.domain.Dates
 import com.xiaoman.ledger.domain.Ids
 import com.xiaoman.ledger.domain.Money
+import com.xiaoman.ledger.domain.RefundMerge
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -55,14 +56,15 @@ fun AdjustmentCreateDialog(
 ) {
     val c = Qz.colors
     val claimed = existing.sumOf { it.amount }
-    val remaining = (transaction.amount - claimed).coerceAtLeast(0)
+    val remaining = RefundMerge.claimableRemaining(transaction, existing)
     var kind by remember { mutableStateOf("refund") }
     var amountText by remember { mutableStateOf(Money.centsToInput(if (remaining > 0) remaining else transaction.amount)) }
     var date by remember { mutableStateOf(Dates.todayISO()) }
     var note by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
     val cents = Money.parseAmountToCents(amountText) ?: 0L
-    val canSave = cents > 0
+    val overLimit = cents > remaining
+    val canSave = cents > 0 && !overLimit
 
     FormDialog(
         title = "登记退款 / 报销",
@@ -113,6 +115,15 @@ fun AdjustmentCreateDialog(
             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.ink),
             modifier = Modifier.fillMaxWidth().border(1.dp, c.line, RoundedCornerShape(16.dp)),
         )
+        if (overLimit) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (remaining > 0) "最多可登记 ¥${Money.formatCents(remaining)}，请调小金额"
+                else "已登记金额已达原支出，没有剩余可登记额度",
+                color = c.danger,
+                fontSize = 12.sp,
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Text("发生日期", color = c.ink2, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(8.dp))
@@ -163,7 +174,8 @@ fun AdjustmentReceiveDialog(
     }
     var showDatePicker by remember { mutableStateOf(false) }
     val cents = Money.parseAmountToCents(amountText) ?: 0L
-    val canSave = cents > 0 && accountId.isNotBlank()
+    val overLimit = cents > remaining
+    val canSave = cents > 0 && !overLimit && accountId.isNotBlank()
 
     FormDialog(
         title = if (adjustment.kind == "refund") "退款到账" else "报销到账",
@@ -197,6 +209,15 @@ fun AdjustmentReceiveDialog(
             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.ink),
             modifier = Modifier.fillMaxWidth().border(1.dp, c.line, RoundedCornerShape(16.dp)),
         )
+        if (overLimit) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (remaining > 0) "本次最多可到账 ¥${Money.formatCents(remaining)}，请调小金额"
+                else "这笔记录已全部到账，没有剩余可到账金额",
+                color = c.danger,
+                fontSize = 12.sp,
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Text("到账账户", color = c.ink2, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(8.dp))

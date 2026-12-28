@@ -47,7 +47,10 @@ object CsvIo {
     fun export(data: LedgerData): String {
         val categories = data.categories.associateBy { it.id }
         val accounts = data.accounts.associateBy { it.id }
-        val sorted = data.transactions.sortedWith(compareBy({ it.date }, { it.createdAt }))
+        // 已关联为退款的收入保存在 adjustment.linkedTransaction 中，导出时也要输出，避免表格合计与 App 净额对不上
+        val linkedIncomes = data.adjustments.mapNotNull { it.linkedTransaction }
+            .filter { income -> data.transactions.none { it.id == income.id } }
+        val sorted = (data.transactions + linkedIncomes).sortedWith(compareBy({ it.date }, { it.createdAt }))
         val lines = ArrayList<String>()
         lines.add(HEADERS.joinToString(","))
         for (tx in sorted) {

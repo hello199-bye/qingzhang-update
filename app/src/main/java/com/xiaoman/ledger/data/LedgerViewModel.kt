@@ -1018,6 +1018,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun categoryInUse(state: LedgerData, id: String): Boolean =
         state.transactions.any { it.categoryId == id || it.splits?.any { s -> s.categoryId == id } == true } ||
+            state.adjustments.any { it.linkedTransaction?.categoryId == id } ||
             state.recurring.any { it.categoryId == id } || state.subscriptions.any { it.ledgerCategoryId == id }
 
     fun saveCategory(category: Category) = update { state ->
@@ -1771,7 +1772,18 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 status = "received",
                 linkedTransaction = linked,
             )
-        } else adjustment.copy(linkedTransaction = null)
+        } else {
+            // 兜底：同一支出上的退款/报销登记总额不得超过原支出金额
+            val others = state.adjustments
+                .filter { it.id != adjustment.id && it.transactionId == adjustment.transactionId }
+                .sumOf { it.amount }
+            val tx = state.transactions.firstOrNull { it.id == adjustment.transactionId }
+            val maxAmount = if (tx != null && tx.type == "expense") {
+                (tx.amount - others).coerceAtLeast(0L)
+            } else adjustment.amount
+            if (adjustment.amount > maxAmount) return@update state
+            adjustment.copy(linkedTransaction = null)
+        }
         val received = base.receivedAmount.coerceIn(0, base.amount)
         val status = when {
             linked != null -> "received"

@@ -32,14 +32,21 @@ object RefundMerge {
     fun linkedRefundAmount(adjustments: List<Adjustment>): Long =
         linkedRefunds(adjustments).sumOf { refundAmountOf(it) }
 
-    /** 某笔支出还可继续关联的退款额度（扣除已到账的退款/报销冲减） */
-    fun refundableRemaining(expense: Transaction, adjustments: List<Adjustment>): Long {
+    /**
+     * 某笔支出还可登记退款/报销或继续关联退款的剩余额度。
+     * 已登记记录按登记金额占用额度（不论是否已到账），避免待报销与关联退款叠加超过原支出。
+     */
+    fun claimableRemaining(expense: Transaction, adjustments: List<Adjustment>): Long {
         if (expense.type != "expense") return 0L
-        val offset = adjustments
+        val claimed = adjustments
             .filter { it.transactionId == expense.id }
-            .sumOf { maxOf(0L, it.receivedAmount) }
-        return (expense.amount - offset).coerceIn(0L, expense.amount)
+            .sumOf { maxOf(0L, it.amount) }
+        return (expense.amount - claimed).coerceIn(0L, expense.amount)
     }
+
+    /** 兼容旧调用：与 [claimableRemaining] 同一口径 */
+    fun refundableRemaining(expense: Transaction, adjustments: List<Adjustment>): Long =
+        claimableRemaining(expense, adjustments)
 
     fun refundTagText(amount: Long, count: Int = 1): String =
         "已退款 ¥${Money.formatCents(amount)}" + if (count > 1) " · $count 笔" else ""
