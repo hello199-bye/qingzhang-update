@@ -1491,12 +1491,13 @@ fun DayCard(
     val c = Qz.colors
     val relative = Dates.relativeDayLabel(group.date)
     val isRelative = relative != Dates.shortDate(group.date)
-    val shape = RoundedCornerShape(QzSpacing.cardRadius)
+    val cardRadius = QzSpacing.cardRadius
+    val shape = remember(cardRadius) { RoundedCornerShape(cardRadius) }
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(c.surface)
+            // 背景直接按圆角形状绘制即可（子项都在圆角内），省掉外层 clip 图层
+            .background(c.surface, shape)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1775,7 +1776,6 @@ fun TransactionRow(
                             )
                         }
                     }
-                    .clip(RoundedCornerShape(14.dp))
                     .qzRowPress(
                         state = press,
                         onClick = {

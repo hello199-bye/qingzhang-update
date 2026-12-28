@@ -877,6 +877,10 @@ fun EmptyHint(
 /**
  * 列表轻量入场：淡入 + 上移 12dp，按 index 错峰（30ms 间隔，最多 8 档），只对「第一次出现」的条目播放。
  * [seen] 由调用方按列表上下文 remember（页面常驻组合，返回页面不会重播）。
+ *
+ * 只为首屏（index <= [maxAnimatedIndex]）的新条目播放入场并挂 graphicsLayer：滚动时后续滑入视口的
+ * 条目直接以完全不透明状态出现——不会在快速滚动中整屏「先空白再淡入」，也不再给每个行 / 卡片
+ * 常驻一个空转的图层。
  */
 @Composable
 fun StaggerIn(
@@ -884,17 +888,21 @@ fun StaggerIn(
     seen: MutableSet<String>,
     itemKey: String,
     modifier: Modifier = Modifier,
+    maxAnimatedIndex: Int = 8,
     content: @Composable () -> Unit,
 ) {
     val motion = LocalMotionEnabled.current
     val fresh = remember(itemKey) { seen.add(itemKey) }
-    val progress = remember(itemKey) { Animatable(if (fresh && motion) 0f else 1f) }
-    if (fresh && motion) {
-        LaunchedEffect(itemKey) {
-            val wait = index.coerceIn(0, 8) * QzMotion.StaggerStepMs
-            if (wait > 0) delay(wait)
-            progress.animateTo(1f, tween(300, easing = QzMotion.EaseEmphasized))
-        }
+    if (!fresh || !motion || index > maxAnimatedIndex) {
+        // 不需要入场动画：不建动画对象、不套图层，直接呈现
+        Box(modifier) { content() }
+        return
+    }
+    val progress = remember(itemKey) { Animatable(0f) }
+    LaunchedEffect(itemKey) {
+        val wait = index.coerceIn(0, 8) * QzMotion.StaggerStepMs
+        if (wait > 0) delay(wait)
+        progress.animateTo(1f, tween(300, easing = QzMotion.EaseEmphasized))
     }
     // 在图层块里读动画值：入场每帧只更新图层属性，不再重组 content
     Box(

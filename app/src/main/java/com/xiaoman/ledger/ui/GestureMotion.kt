@@ -55,6 +55,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -348,6 +349,7 @@ val LocalSwipeActions = androidx.compose.runtime.compositionLocalOf<SwipeActions
  * 轻量实现：复用行级 scope，不额外 rememberCoroutineScope；不挂 collectIsPressedAsState /
  * animateFloatAsState（每颗省 2 个常驻协程），按压只在真正按下时才启动弹簧；胶囊常驻列表行背后，
  * 靠透明度显隐，[guard] 在松手瞬间校验是否真的可点。
+ * 圆角裁切、按压缩放与露出进度（[layerBlock]）合并在同一个 graphicsLayer 里，每颗胶囊只占 1 个图层。
  */
 @Composable
 internal fun SwipeActionPill(
@@ -361,11 +363,13 @@ internal fun SwipeActionPill(
     enabled: Boolean = true,
     hapticType: HapticFeedbackType = HapticFeedbackType.TextHandleMove,
     guard: () -> Boolean = { true },
+    layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
 ) {
     val haptics = LocalHapticsEnabled.current
     val feedback = LocalHapticFeedback.current
     val motion = LocalMotionEnabled.current
     val pressScale = remember { Animatable(1f) }
+    val pillShape = remember { RoundedCornerShape(11.dp) }
     val guardState by rememberUpdatedState(guard)
     val clickState by rememberUpdatedState(onClick)
     val hapticState by rememberUpdatedState(hapticType)
@@ -373,10 +377,12 @@ internal fun SwipeActionPill(
     Box(
         modifier
             .padding(3.dp)
-            .clip(RoundedCornerShape(11.dp))
             .graphicsLayer {
+                shape = pillShape
+                clip = true
                 scaleX = pressScale.value
                 scaleY = pressScale.value
+                layerBlock?.invoke(this)
             }
             .pointerInput(Unit) {
                 detectTapGestures(
@@ -403,7 +409,7 @@ internal fun SwipeActionPill(
                     },
                 )
             }
-            .background(container),
+            .background(container, pillShape),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -417,16 +423,18 @@ internal fun SwipeActionPill(
     }
 }
 
-/** 操作胶囊随露出程度淡入 + 轻微放大（只在绘制阶段执行，不触发组合） */
-private fun Modifier.swipePillReveal(runtime: SwipeRowRuntime, actionWPx: Float, towardPositive: Boolean): Modifier =
-    graphicsLayer {
-        val raw = if (towardPositive) runtime.offset else -runtime.offset
-        val t = (raw / actionWPx).coerceIn(0f, 1f)
-        alpha = (t * 1.6f).coerceIn(0f, 1f)
-        val sc = 0.86f + 0.14f * t
-        scaleX = sc
-        scaleY = sc
-    }
+/**
+ * 操作胶囊随露出程度淡入 + 轻微放大：只在绘制阶段读 offset，不触发组合；
+ * 作为 [SwipeActionPill] 的 layerBlock 与按压缩放进同一个图层，不再额外叠一层 graphicsLayer。
+ */
+internal fun pillReveal(runtime: SwipeRowRuntime, actionWPx: Float, towardPositive: Boolean): GraphicsLayerScope.() -> Unit = {
+    val raw = if (towardPositive) runtime.offset else -runtime.offset
+    val t = (raw / actionWPx).coerceIn(0f, 1f)
+    alpha = (t * 1.6f).coerceIn(0f, 1f)
+    val sc = 0.86f + 0.14f * t
+    scaleX *= sc
+    scaleY *= sc
+}
 
 /**
  * 手机端流水行滑动操作（苹果风，性能优化版）：
@@ -494,8 +502,8 @@ fun SwipeActionRow(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .width(actionW)
-                    .fillMaxHeight()
-                    .swipePillReveal(runtime, actionWPx, towardPositive = true),
+                    .fillMaxHeight(),
+                layerBlock = pillReveal(runtime, actionWPx, towardPositive = true),
             )
             SwipeActionPill(
                 icon = Icons.Rounded.DeleteOutline,
@@ -509,8 +517,8 @@ fun SwipeActionRow(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .width(actionW)
-                    .fillMaxHeight()
-                    .swipePillReveal(runtime, actionWPx, towardPositive = false),
+                    .fillMaxHeight(),
+                layerBlock = pillReveal(runtime, actionWPx, towardPositive = false),
             )
         }
         Box(

@@ -79,10 +79,13 @@ import kotlin.math.abs
 
 /** 底部任务栏读取的滚动量：各 tab 主列表通过 [rememberDockListState] 上报 */
 class DockScrollState {
-    var topDp by mutableFloatStateOf(0f)
+    /** 列表顶部偏移（dp）：普通字段，不写快照，列表滚动时由 [onScroll] 直接通知任务栏 */
+    var topDp: Float = 0f
     /** 滚动速度（dp/s，向下为正），任务栏收起/展开与滚动速度联动 */
-    var velocityDp by mutableFloatStateOf(0f)
+    var velocityDp: Float = 0f
     var scrollToTopTicks by mutableIntStateOf(0)
+    /** 任务栏注册的滚动回调：省掉每帧两次快照写入 + snapshotFlow 收集与 Pair 分配 */
+    internal var onScroll: ((top: Float, vel: Float) -> Unit)? = null
 }
 
 val LocalDockScroll = staticCompositionLocalOf<DockScrollState?> { null }
@@ -113,6 +116,7 @@ fun rememberDockListState(): LazyListState {
                 lastTop = top
                 lastAt = now
                 h.topDp = top
+                h.onScroll?.invoke(top, h.velocityDp)
             }
         }
         launch {
@@ -368,30 +372,33 @@ fun GlassDock(
     var keepJob by remember { mutableStateOf<Job?>(null) }
     var tapArmedUntil by remember { mutableStateOf(0L) }
 
-    LaunchedEffect(dockScroll, collapseEnabled) {
-        if (!collapseEnabled) {
+    DisposableEffect(dockScroll, collapseEnabled) {
+        val host = dockScroll
+        if (!collapseEnabled || host == null) {
             // 关闭开关（或启动时就是关闭）：恢复展开，不监听滚动
             collapsed = false
             keepExpanded = false
             keepJob?.cancel()
-            return@LaunchedEffect
-        }
-        val host = dockScroll ?: return@LaunchedEffect
-        snapshotFlow { host.topDp to host.velocityDp }.collect { (top, vel) ->
-            if (keepExpanded) {
-                if (top <= 0f) {
-                    keepExpanded = false
-                    keepJob?.cancel()
-                    collapsed = false
+            onDispose {}
+        } else {
+            // 列表每次滚动直接回调（不再经快照状态 + snapshotFlow）：与列表滚动同帧同线程，零额外分配
+            host.onScroll = { top, vel ->
+                if (keepExpanded) {
+                    if (top <= 0f) {
+                        keepExpanded = false
+                        keepJob?.cancel()
+                        collapsed = false
+                    }
+                } else if (collapsed) {
+                    // 已收起：只有真正回到顶部附近才展开，且要求不是快速向上甩动中途（避免滚停反复开合）
+                    if (top <= EXPAND_AT_DP && vel > -900f) collapsed = false
+                } else {
+                    // 展开态：向下滚动超过阈值收起；快速下滑（>600dp/s）时更早响应，速度很慢时保持展开
+                    val collapseAt = if (vel > 600f) COLLAPSE_AT_DP * 0.78f else COLLAPSE_AT_DP
+                    if (top > collapseAt && vel > -500f) collapsed = true
                 }
-            } else if (collapsed) {
-                // 已收起：只有真正回到顶部附近才展开，且要求不是快速向上甩动中途（避免滚停反复开合）
-                if (top <= EXPAND_AT_DP && vel > -900f) collapsed = false
-            } else {
-                // 展开态：向下滚动超过阈值收起；快速下滑（>600dp/s）时更早响应，速度很慢时保持展开
-                val collapseAt = if (vel > 600f) COLLAPSE_AT_DP * 0.78f else COLLAPSE_AT_DP
-                if (top > collapseAt && vel > -500f) collapsed = true
             }
+            onDispose { if (host.onScroll != null) host.onScroll = null }
         }
     }
 

@@ -698,14 +698,8 @@ fun SwipeToDeleteRow(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .width(actionW)
-                    .fillMaxHeight()
-                    .graphicsLayer {
-                        val t = (-runtime.offset / actionWPx).coerceIn(0f, 1f)
-                        alpha = (t * 1.6f).coerceIn(0f, 1f)
-                        val sc = 0.86f + 0.14f * t
-                        scaleX = sc
-                        scaleY = sc
-                    },
+                    .fillMaxHeight(),
+                layerBlock = pillReveal(runtime, actionWPx, towardPositive = false),
             )
         }
         Box(
