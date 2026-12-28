@@ -244,7 +244,7 @@ fun SubscriptionEditorScreen(
 
     val meta = Meta.subCategory(categoryId)
     val palette = remember(name, colorKey, existing?.color) {
-        SubsBrand.palette(name, if (colorKey == "auto") null else colorKey, existing?.color ?: "#DDFF72")
+        SubsBrand.palette(name, if (colorKey == "auto") null else colorKey, existing?.color ?: "#4A8FF9")
     }
     val brandLocked = remember(name) { SubsBrand.brandPalette(name.trim()) != null }
     val canAutoPost = data.accounts.isNotEmpty() && expenseCategories.isNotEmpty()
@@ -362,7 +362,7 @@ fun SubscriptionEditorScreen(
             currency = currency,
             cycle = cycle,
             categoryId = categoryId,
-            color = existing?.color ?: "#DDFF72",
+            color = existing?.color ?: "#4A8FF9",
             colorKey = if (colorKey != "auto") colorKey else null,
             iconKind = nextIconKind,
             icon = nextIcon,
@@ -706,7 +706,7 @@ fun SubscriptionEditorScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Box(
                                     Modifier.size(24.dp).clip(CircleShape)
-                                        .background(if (c.dark) c.insetDeep else Color(0xFFE6E1D5))
+                                        .background(if (c.dark) c.insetDeep else c.insetDeep)
                                         .hapticClick { query = "" },
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -877,8 +877,8 @@ fun SubscriptionEditorScreen(
             }
     }
     val previewCard: @Composable () -> Unit = {
-        val from = parseHexColor(palette.from, Color(0xFF26271F))
-        val to = parseHexColor(palette.to, Color(0xFF15160F))
+        val from = parseHexColor(palette.from, Color(0xFF2C2C2E))
+        val to = parseHexColor(palette.to, Color(0xFF1C1C1E))
         val previewShape = RoundedCornerShape(16.dp)
         val statusLabel = SUB_STATUS_OPTIONS.find { it.first == status }?.second ?: "自动续费"
         val amt = amountText.trim().trimEnd('.')
@@ -975,7 +975,7 @@ fun SubscriptionEditorScreen(
                 }
             }
             SUB_COLOR_SWATCH_KEYS.forEach { key ->
-                val accent = parseHexColor(SubsBrand.palette("", key, "#DDFF72").accent, c.ink)
+                val accent = parseHexColor(SubsBrand.palette("", key, "#4A8FF9").accent, c.ink)
                 Box(
                     Modifier.size(30.dp)
                         .selectPop(colorKey == key, 1.12f)
@@ -998,7 +998,7 @@ fun SubscriptionEditorScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SUB_GRADIENT_SWATCH_KEYS.forEach { key ->
-                val p = SubsBrand.palette("", key, "#DDFF72")
+                val p = SubsBrand.palette("", key, "#4A8FF9")
                 Box(
                     Modifier.size(30.dp)
                         .selectPop(colorKey == key, 1.12f)
@@ -1089,7 +1089,7 @@ fun SubscriptionEditorScreen(
                                 tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
                             )
                             val chipFg by animateColorAsState(
-                                if (active) c.limeInk else c.ink2,
+                                if (active) (if (c.dark) c.limeInk else Color.White) else c.ink2,
                                 tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
                             )
                             Row(

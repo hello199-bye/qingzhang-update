@@ -196,7 +196,7 @@ internal fun RowScope.SeCalDay(day: Int, selected: Boolean, isToday: Boolean, on
             .height(38.dp)
             .then(
                 if (selected && !c.dark) {
-                    Modifier.shadow(8.dp, shape, clip = false, ambientColor = Color(0x33C8F04A), spotColor = Color(0x40C8F04A))
+                    Modifier.shadow(6.dp, shape, clip = false, ambientColor = Color(0x1A000000), spotColor = Color(0x1F000000))
                 } else Modifier,
             )
             .clip(shape)
@@ -208,7 +208,7 @@ internal fun RowScope.SeCalDay(day: Int, selected: Boolean, isToday: Boolean, on
         Text(
             day.toString(),
             color = when {
-                selected -> c.limeInk
+                selected -> if (c.dark) c.limeInk else Color.White
                 isToday -> c.ink
                 else -> c.ink2
             },
@@ -453,7 +453,7 @@ internal fun AppRowSkeleton() {
         animationSpec = infiniteRepeatable(animation = tween(900), repeatMode = RepeatMode.Reverse),
         label = "se-skeleton-alpha",
     )
-    val base = if (c.dark) Color(0xFF2C2C2E) else Color(0xFFEAE5D9)
+    val base = if (c.dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
     Row(
         modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

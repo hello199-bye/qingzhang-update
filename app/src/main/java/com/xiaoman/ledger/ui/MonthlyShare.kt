@@ -76,11 +76,15 @@ object MonthlyShare {
     const val W = 1080
     const val H = 1440
 
-    private const val CREAM = 0xFFF7F4EC.toInt()
-    private const val INK = 0xFF20211F.toInt()
-    private const val LIME = 0xFFDDFF72.toInt()
-    private const val MUTED = 0xFF68655C.toInt()
-    private const val LINE = 0xFFE6E0D3.toInt()
+    internal const val CREAM = 0xFFF2F2F7.toInt()
+    internal const val INK = 0xFF1C1C1E.toInt()
+    internal const val LIME = 0xFFFFFFFF.toInt()
+    internal const val BLUE = 0xFF007AFF.toInt()
+    internal const val MUTED = 0xFF8E8E93.toInt()
+    internal const val LINE = 0xFFE5E5EA.toInt()
+    internal const val CARD = 0xFFFFFFFF.toInt()
+    internal const val GREEN = 0xFF248A3D.toInt()
+    internal const val WARN = 0xFFD97428.toInt()
 
     private fun paint(size: Float, color: Int, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT): Paint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -148,27 +152,11 @@ object MonthlyShare {
 
     private fun drawBackground(cv: Canvas) {
         cv.drawColor(CREAM)
-        // 右上青柠柔光
+        // 右上极淡系统蓝柔光
         val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(960f, 20f, 780f, intArrayOf(withAlpha(LIME, 0.62f), withAlpha(LIME, 0.18f), withAlpha(LIME, 0f)), floatArrayOf(0f, 0.46f, 1f), Shader.TileMode.CLAMP)
+            shader = RadialGradient(960f, 20f, 780f, intArrayOf(withAlpha(BLUE, 0.10f), withAlpha(BLUE, 0.03f), withAlpha(BLUE, 0f)), floatArrayOf(0f, 0.46f, 1f), Shader.TileMode.CLAMP)
         }
         cv.drawRect(0f, 0f, W.toFloat(), H.toFloat(), glow)
-        // 左下暗角
-        val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(30f, 1440f, 680f, intArrayOf(withAlpha(INK, 0.09f), withAlpha(INK, 0f)), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
-        }
-        cv.drawRect(0f, 0f, W.toFloat(), H.toFloat(), shade)
-        // 点阵纹理
-        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(INK, 0.04f) }
-        var y = 34f
-        while (y < H) {
-            var x = 34f
-            while (x < W) {
-                cv.drawCircle(x, y, 1.2f, dot)
-                x += 36f
-            }
-            y += 36f
-        }
     }
 
     private fun drawBrand(cv: Canvas, report: MonthlyReport) {
@@ -196,32 +184,7 @@ object MonthlyShare {
         val y = 190f
         val w = W - 128f
         val h = 460f
-        val surface = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(x, y, x + w, y + h, 0xFF2D2E28.toInt(), 0xFF171815.toInt(), Shader.TileMode.CLAMP)
-        }
-        rrect(cv, x, y, x + w, y + h, 40f, surface)
-
-        cv.save()
-        val clip = Path().apply { addRoundRect(RectF(x, y, x + w, y + h), 40f, 40f, Path.Direction.CW) }
-        cv.clipPath(clip)
-        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                x + w - 60f, y + 20f, 430f,
-                intArrayOf(withAlpha(LIME, 0.2f), withAlpha(LIME, 0.05f), withAlpha(LIME, 0f)),
-                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP,
-            )
-        }
-        cv.drawRect(x, y, x + w, y + h, glow)
-        // 大月份水印
-        val monthNo = report.month.split("-").getOrNull(1)?.toIntOrNull()?.toString() ?: ""
-        cv.drawText(monthNo, x + w - 26f, y + h - 44f, paint(230f, withAlpha(LIME, 0.055f), true, Paint.Align.RIGHT))
-        // 同心细环
-        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 1.5f; color = withAlpha(LIME, 0.09f)
-        }
-        cv.drawCircle(x + w - 36f, y + 30f, 155f, ring)
-        cv.drawCircle(x + w - 36f, y + 30f, 218f, ring)
-        cv.restore()
+        rrect(cv, x, y, x + w, y + h, 40f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD })
 
         // 较上月胶囊
         if (report.hasData && report.comparisonTotals.expense > 0) {
@@ -231,27 +194,27 @@ object MonthlyShare {
                 val pillW = 196f
                 val px = x + w - 40f - pillW
                 val py = y + 32f
-                rrect(cv, px, py, px + pillW, py + 40f, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(CREAM, 0.08f) })
-                cv.drawText(if (report.isCurrent) "较上月同期" else "较上月", px + 16f, py + 26f, paint(13f, withAlpha(CREAM, 0.56f)))
+                rrect(cv, px, py, px + pillW, py + 40f, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(INK, 0.05f) })
+                cv.drawText(if (report.isCurrent) "较上月同期" else "较上月", px + 16f, py + 26f, paint(13f, MUTED))
                 val value = if (down) "↓ ${pct(abs(change))}" else if (change >= 3f) "↑ ${formatMultiple(1f + change)} 倍" else "↑ ${pct(change)}"
-                cv.drawText(value, px + pillW - 16f, py + 27f, paint(17f, if (down) LIME else 0xFFF3BE77.toInt(), true, Paint.Align.RIGHT))
+                cv.drawText(value, px + pillW - 16f, py + 27f, paint(17f, if (down) GREEN else WARN, true, Paint.Align.RIGHT))
             }
         }
 
-        cv.drawText("本月关键词", x + 42f, y + 58f, paint(17f, LIME, true))
-        val keywordPaint = paint(56f, LIME, true)
+        cv.drawText("本月关键词", x + 42f, y + 58f, paint(17f, BLUE, true))
+        val keywordPaint = paint(56f, INK, true)
         keywordPaint.textSize = fitSize(keywordPaint, report.keyword, w - 340f, 56f, 38f)
         cv.drawText(report.keyword, x + 40f, y + 122f, keywordPaint)
 
-        val headPaint = paint(21f, withAlpha(CREAM, 0.72f))
+        val headPaint = paint(21f, withAlpha(INK, 0.72f))
         wrap(report.headline, headPaint, w - 380f, 2).forEachIndexed { i, line ->
             cv.drawText(line, x + 42f, y + 164f + i * 31f, headPaint)
         }
         cv.drawText(
             "${report.monthLabel} · ${report.transactionCount} 笔流水 · 本机生成",
-            x + 42f, y + 300f, paint(15f, withAlpha(CREAM, 0.42f)),
+            x + 42f, y + 300f, paint(15f, MUTED),
         )
-        val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(CREAM, 0.1f); strokeWidth = 1.5f }
+        val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = LINE; strokeWidth = 1.5f }
         cv.drawLine(x + 42f, y + 326f, x + w - 42f, y + 326f, divider)
 
         val metrics = listOf(
@@ -265,8 +228,8 @@ object MonthlyShare {
             if (index > 0) {
                 cv.drawLine(left - 18f, y + 350f, left - 18f, y + 430f, divider)
             }
-            cv.drawText(label, left, y + 370f, paint(15f, withAlpha(CREAM, 0.45f)))
-            val vp = paint(34f, CREAM, true)
+            cv.drawText(label, left, y + 370f, paint(15f, MUTED))
+            val vp = paint(34f, INK, true)
             vp.textSize = fitSize(vp, value, colW - 36f, 34f, 22f)
             cv.drawText(value, left, y + 418f, vp)
         }
@@ -277,7 +240,7 @@ object MonthlyShare {
         val y = 684f
         val w = W - 128f
         val h = 416f
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(0xFFFFFDF7.toInt(), 0.82f) }
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }
         rrect(cv, x, y, x + w, y + h, 36f, bg)
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f; color = LINE }
         cv.drawPath(Path().apply { addRoundRect(RectF(x, y, x + w, y + h), 36f, 36f, Path.Direction.CW) }, stroke)
@@ -289,7 +252,7 @@ object MonthlyShare {
             val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f; color = withAlpha(INK, 0.07f) }
             cv.drawCircle(x + w - 190f, y + 220f, 112f, ring)
             cv.drawCircle(x + w - 190f, y + 220f, 158f, ring)
-            cv.drawCircle(x + w - 190f, y + 220f, 9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(LIME, 0.5f) })
+            cv.drawCircle(x + w - 190f, y + 220f, 9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(BLUE, 0.6f) })
             cv.drawText("这个月还没有流水", x + 38f, y + 86f, paint(15f, MUTED))
             cv.drawText("记下第一笔，月底再回来看看。", x + 38f, y + 198f, paint(28f, INK))
             cv.drawText("你的每一笔，都会在这里变成清楚的生活轮廓。", x + 38f, y + 238f, paint(18f, MUTED))
@@ -347,22 +310,17 @@ object MonthlyShare {
         val w = W - 128f
         val h = 166f
         val insight = report.insights.firstOrNull()
-        rrect(cv, x, y, x + w, y + h, 32f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = LIME })
+        rrect(cv, x, y, x + w, y + h, 32f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD })
+        val cardStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f; color = LINE }
+        cv.drawPath(Path().apply { addRoundRect(RectF(x, y, x + w, y + h), 32f, 32f, Path.Direction.CW) }, cardStroke)
 
-        cv.save()
-        cv.clipPath(Path().apply { addRoundRect(RectF(x, y, x + w, y + h), 32f, 32f, Path.Direction.CW) })
-        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f; color = withAlpha(INK, 0.07f) }
-        cv.drawCircle(x + w - 28f, y + 20f, 118f, ring)
-        cv.drawCircle(x + w - 28f, y + 20f, 166f, ring)
-        cv.restore()
-
-        cv.drawText("本月记住", x + 32f, y + 34f, paint(15f, withAlpha(INK, 0.55f), true))
+        cv.drawText("本月记住", x + 32f, y + 34f, paint(15f, MUTED, true))
         val metricText = insight?.metric
         var metricW = 0f
         if (!metricText.isNullOrBlank()) {
             val mp = paint(15f, LIME, true)
             metricW = maxOf(72f, mp.measureText(metricText) + 28f)
-            rrect(cv, x + w - 32f - metricW, y + 20f, x + w - 32f, y + 52f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(INK, 0.9f) })
+            rrect(cv, x + w - 32f - metricW, y + 20f, x + w - 32f, y + 52f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = INK })
             cv.drawText(metricText, x + w - 32f - metricW / 2f, y + 41f, paint(14f, LIME, true, Paint.Align.CENTER))
         }
         val title = insight?.title ?: "把每一天记下来"
@@ -463,7 +421,7 @@ fun MonthlyShareSheet(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
-                        .background(if (c.dark) c.surface else Color(0xFFEDE7DA)),
+                        .background(if (c.dark) c.surface else Color(0xFFF2F2F7)),
                     contentAlignment = Alignment.Center,
                 ) {
                     val bmp = bitmap

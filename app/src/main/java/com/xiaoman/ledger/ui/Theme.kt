@@ -37,10 +37,14 @@ import androidx.compose.ui.unit.sp
  * 供 composable 与普通函数（解析分类色、可读性判断等）共用，避免散落的字面量各自漂移。
  */
 object QzFixed {
-    val Lime = Color(0xFFDDFF72)
-    val LimeInk = Color(0xFF20211F)
-    val LimeStrong = Color(0xFFC8F04A)
-    val HeroMuted = Color(0xFFB9BCAF)
+    /** 黑底/深色块上的前景色（统一苹果风后为纯白；不再使用荧光黄绿） */
+    val Lime = Color(0xFFFFFFFF)
+    /** 深墨色：浅色选中底、图标墨色、正文强调 */
+    val LimeInk = Color(0xFF1C1C1E)
+    /** 强强调（光标、选中描边、进度）：浅色为黑，深色为白 */
+    val LimeStrong = Color(0xFF1C1C1E)
+    /** 白卡主卡上的次要文字灰 */
+    val HeroMuted = Color(0xFF8E8E93)
 }
 
 /**
@@ -123,37 +127,37 @@ data class QzColors(
 
 val LightQz = QzColors(
     dark = false,
-    bg = Color(0xFFF3F4F6),
-    surface = Color(0xBFFFFFFF),
-    surface2 = Color(0xFFECEEF2),
-    ink = Color(0xFF20211F),
-    ink2 = Color(0xFF5C5A53),
-    ink3 = Color(0xFF68655C),
-    line = Color(0xFFE1E3E8),
-    lime = QzFixed.Lime,
+    bg = Color(0xFFF2F2F7),
+    surface = Color(0xFFFFFFFF),
+    surface2 = Color(0xFFF2F2F7),
+    ink = Color(0xFF1C1C1E),
+    ink2 = Color(0xFF6E6E73),
+    ink3 = Color(0xFF8E8E93),
+    line = Color(0xFFE5E5EA),
+    lime = QzFixed.LimeStrong,
     limeStrong = QzFixed.LimeStrong,
-    limeSoft = Color(0xFFF1FFD6),
-    limeDeep = Color(0xFF5B7A12),
-    income = Color(0xFF5B7A12),
-    danger = Color(0xFFB3392B),
-    heroStart = Color(0xFF26271F),
-    heroEnd = Color(0xFF141510),
-    heroInk = Color(0xFFFFFFFF),
+    limeSoft = Color(0xFFF2F2F7),
+    limeDeep = Color(0xFF007AFF),
+    income = Color(0xFF248A3D),
+    danger = Color(0xFFE0352B),
+    heroStart = Color(0xFFFFFFFF),
+    heroEnd = Color(0xFFFFFFFF),
+    heroInk = Color(0xFF1C1C1E),
     heroMuted = QzFixed.HeroMuted,
-    dockBg = Color(0xF7FFFDF7),
-    chipBg = Color(0xCCFFFFFF),
+    dockBg = Color(0xFFFFFFFF),
+    chipBg = Color(0xFFFFFFFF),
     limeInk = QzFixed.LimeInk,
-    sheet = Color(0xFFFAFBFC),
-    segBg = Color(0xFFE3E5EA),
+    sheet = Color(0xFFFFFFFF),
+    segBg = Color(0xFFE9E9EE),
     solid = Color(0xFFFFFFFF),
-    tileBg = Color(0xE6F1FFD6),
-    tileInk = Color(0xFF52700F),
-    inset = Color(0xFFEBEDF0),
-    insetDeep = Color(0xFFE3E5EA),
-    warnSoft = Color(0xFFFFF3E8),
+    tileBg = Color(0xFFF2F2F7),
+    tileInk = Color(0xFF1C1C1E),
+    inset = Color(0xFFF2F2F7),
+    insetDeep = Color(0xFFE9E9EE),
+    warnSoft = Color(0xFFFFF4E5),
 )
 
-/** 深色（iOS 风格）：页面纯黑、卡片深灰 #1C1C1E 大圆角、内嵌小块纯黑，主文字白、辅助文字 #98989F */
+/** 深色（iOS 风格）：页面纯黑、卡片深灰 #1C1C1E 大圆角、内嵌小块纯黑，主文字白、辅助文字 #98989F；强调色为白，去掉荧光黄绿 */
 val DarkQz = QzColors(
     dark = true,
     bg = Color(0xFF000000),
@@ -163,26 +167,26 @@ val DarkQz = QzColors(
     ink2 = Color(0xFF98989F),
     ink3 = Color(0xFF98989F),
     line = Color(0xFF2C2C2E),
-    lime = QzFixed.Lime,
-    limeStrong = QzFixed.LimeStrong,
-    limeSoft = Color(0xFF252B16),
-    limeDeep = Color(0xFFB9E84A),
-    income = Color(0xFFDDFF72),
-    danger = Color(0xFFFF8A7A),
-    heroStart = Color(0xFF26271F),
-    heroEnd = Color(0xFF191A15),
+    lime = Color(0xFFFFFFFF),
+    limeStrong = Color(0xFFFFFFFF),
+    limeSoft = Color(0xFF2C2C2E),
+    limeDeep = Color(0xFF0A84FF),
+    income = Color(0xFF30D158),
+    danger = Color(0xFFFF453A),
+    heroStart = Color(0xFF1C1C1E),
+    heroEnd = Color(0xFF1C1C1E),
     heroInk = Color(0xFFFFFFFF),
-    heroMuted = QzFixed.HeroMuted,
-    dockBg = Color(0xF21C1C1E),
-    chipBg = Color(0xCC1C1C1E),
-    limeInk = QzFixed.LimeInk,
+    heroMuted = Color(0xFF98989F),
+    dockBg = Color(0xFF1C1C1E),
+    chipBg = Color(0xFF1C1C1E),
+    limeInk = Color(0xFF1C1C1E),
     sheet = Color(0xFF1C1C1E),
     segBg = Color(0xFF2C2C2E),
     solid = Color(0xFF1C1C1E),
-    tileBg = Color(0xFF252B16),
-    tileInk = Color(0xFFDDFF72),
-    inset = Color(0xFF1C1C1E),
-    insetDeep = Color(0xFF2C2C2E),
+    tileBg = Color(0xFF2C2C2E),
+    tileInk = Color(0xFFFFFFFF),
+    inset = Color(0xFF2C2C2E),
+    insetDeep = Color(0xFF3A3A3C),
     warnSoft = Color(0xFF2B2419),
 )
 
@@ -256,9 +260,9 @@ fun QingZhangTheme(themePreference: String, content: @Composable () -> Unit) {
         } else {
             lightColorScheme(
                 primary = palette.ink,
-                onPrimary = Color(0xFFDDFF72),
-                secondary = palette.limeStrong,
-                onSecondary = palette.ink,
+                onPrimary = Color.White,
+                secondary = palette.ink,
+                onSecondary = Color.White,
                 background = palette.bg,
                 onBackground = palette.ink,
                 surface = palette.surface,
@@ -287,8 +291,8 @@ fun Modifier.qzAmbient(c: QzColors): Modifier = drawBehind {
     drawRect(c.bg)
 }
 
-/** 浅色页面底：白色偏浅灰纯色（手机与平板统一） */
-val WideLightBg = Color(0xFFF3F4F6)
+/** 浅色页面底：苹果风浅灰纯色（手机与平板统一） */
+val WideLightBg = Color(0xFFF2F2F7)
 
 @Composable
 fun Modifier.qzAmbient(): Modifier = qzAmbient(Qz.colors)

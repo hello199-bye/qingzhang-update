@@ -665,8 +665,8 @@ object LedgerMath {
         }
     }
 
-    val EXPENSE_COLORS = listOf("#C8F04A", "#20211F", "#DDFF72", "#5B7A12", "#A8CC2E", "#68655C", "#D9D3C4")
-    val INCOME_COLORS = listOf("#A8CC2E", "#B9DB3C", "#C8F04A", "#D8F76A", "#E4FA90", "#8CB02A", "#5B7A12")
+    val EXPENSE_COLORS = listOf("#FF9500", "#007AFF", "#34C759", "#AF52DE", "#FF3B30", "#5856D6", "#8E8E93")
+    val INCOME_COLORS = listOf("#248A3D", "#34C759", "#00C7BE", "#32ADE6", "#007AFF", "#5AC8FA", "#5856D6")
 }
 
 // ---------------- 元数据 ----------------
@@ -688,7 +688,7 @@ object Meta {
     fun accountKindColor(kind: String): String = ACCOUNT_KINDS.find { it.id == kind }?.color ?: "#94A3B8"
 
     val SUB_CATEGORIES = listOf(
-        AssetMeta("productivity", "效率", "⚡", "#A8CC2E"),
+        AssetMeta("productivity", "效率", "⚡", "#007AFF"),
         AssetMeta("media", "影音", "🎬", "#8B5CF6"),
         AssetMeta("music", "音乐", "🎵", "#EC4899"),
         AssetMeta("cloud", "云服务", "☁️", "#3B82F6"),
@@ -724,7 +724,7 @@ object Meta {
     fun currencySymbol(id: String): String = CURRENCIES.find { it.id == id }?.symbol ?: "¥"
 
     val SUB_PRESETS = listOf(
-        AssetMeta("1", "视频会员", "🎬", "#DDFF72"),
+        AssetMeta("1", "视频会员", "🎬", "#4A8FF9"),
         AssetMeta("2", "音乐会员", "🎵", "#F7C8E0"),
         AssetMeta("3", "云存储", "☁️", "#B8ECF2"),
         AssetMeta("4", "网盘会员", "🗂️", "#D9C8FF"),
@@ -746,7 +746,7 @@ object Meta {
     )
 
     val SUBSCRIPTION_COLORS = listOf(
-        "#DDFF72", "#A9D6FF", "#D9C8FF", "#FFC2B8", "#FFD5A6", "#C9F0B8", "#B8ECF2", "#F3BFE6", "#E3E1DA",
+        "#4A8FF9", "#A9D6FF", "#D9C8FF", "#FFC2B8", "#FFD5A6", "#C9F0B8", "#B8ECF2", "#F3BFE6", "#E3E1DA",
     )
 
     val SUBSCRIPTION_ICONS = listOf("🎬", "🎵", "☁️", "⚡", "🛠️", "🎮", "📺", "📱", "📰", "🤖", "🏋️", "✨")

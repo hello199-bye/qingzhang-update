@@ -280,7 +280,7 @@ private fun AdjustmentHistoryRow(
                     .hapticClick(onClick = onReceive)
                     .padding(horizontal = 13.dp, vertical = 7.dp),
             ) {
-                Text("到账", color = c.limeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("到账", color = if (c.dark) c.limeInk else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.width(4.dp))
         }

@@ -222,7 +222,7 @@ fun SkeletonBlock(
     corner: Dp = 8.dp,
 ) {
     val c = Qz.colors
-    val base = if (c.dark) Color(0xFF2C2C2E) else Color(0xFFEAE5D9)
+    val base = if (c.dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
     val motion = LocalMotionEnabled.current
     val alpha = if (motion) {
         val transition = rememberInfiniteTransition(label = "skeleton")
@@ -337,23 +337,23 @@ fun MotionFeedbackHost(state: MotionFeedbackState, modifier: Modifier = Modifier
                 modifier = Modifier
                     .graphicsLayer { translationX = shake.value.dp.toPx() }
                     .clip(RoundedCornerShape(50))
-                    .background(if (dark) Color(0xFF2C2C2E) else Color(0xFF20211F))
+                    .background(if (dark) Color(0xFF2C2C2E) else Color(0xFF1C1C1E))
                     .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(20.dp).clip(CircleShape).background(if (ev.success) QzFixed.Lime else Color(0xFFFF8A7A)),
+                    Modifier.size(20.dp).clip(CircleShape).background(if (ev.success) (if (dark) Color(0xFF30D158) else Color(0xFF34C759)) else (if (dark) Color(0xFFFF453A) else Color(0xFFFF3B30))),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (ev.success) {
                         AnimatedCheck(
                             progress = check.value,
                             modifier = Modifier.size(14.dp),
-                            tint = QzFixed.LimeInk,
+                            tint = Color.White,
                             strokeWidth = 2.dp,
                         )
                     } else {
-                        Text("!", color = Color(0xFF20211F), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("!", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.width(8.dp))

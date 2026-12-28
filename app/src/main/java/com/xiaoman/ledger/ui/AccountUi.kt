@@ -543,7 +543,7 @@ private fun AccountDialogButton(
 ) {
     val c = Qz.colors
     val bg = background ?: if (primary) c.lime else if (c.dark) c.inset else c.surface2
-    val fg = foreground ?: if (primary) c.limeInk else c.ink
+    val fg = foreground ?: if (primary) (if (c.dark) c.limeInk else QzFixed.Lime) else c.ink
     Box(
         modifier = modifier
             .height(44.dp)

@@ -121,7 +121,7 @@ internal fun ComboNetChart(points: List<Float>, month: String, modifier: Modifie
     val c = Qz.colors
     val haptic = LocalHapticFeedback.current
     val hapticsOn = LocalHapticsEnabled.current
-    val lineColor = if (c.dark) c.lime else Color(0xFFA8CC2E)
+    val lineColor = c.limeDeep
     val gridColor = if (c.dark) c.line else c.line
     val ringColor = c.surface
     val motionOn = LocalMotionEnabled.current
@@ -496,13 +496,13 @@ internal fun TrendLineChart(
             )
             drawPath(
                 incomeFill,
-                brush = Brush.verticalGradient(listOf(c.limeStrong.copy(alpha = 0.26f), Color.Transparent), startY = padTop, endY = baseY),
+                brush = Brush.verticalGradient(listOf(c.income.copy(alpha = 0.20f), Color.Transparent), startY = padTop, endY = baseY),
             )
-            drawPath(incomePath, color = c.limeStrong, style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(incomePath, color = c.income, style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             drawPath(expensePath, color = c.ink, style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             // 最新点高亮
             val lastX = xOf(n - 1)
-            drawCircle(c.limeStrong, radius = 2.6.dp.toPx(), center = Offset(lastX, yOf(incomePoints.getOrElse(n - 1) { 0f })))
+            drawCircle(c.income, radius = 2.6.dp.toPx(), center = Offset(lastX, yOf(incomePoints.getOrElse(n - 1) { 0f })))
             drawCircle(c.ink, radius = 2.4.dp.toPx(), center = Offset(lastX, yOf(expensePoints.getOrElse(n - 1) { 0f })))
             // 拖动查看：指示线跟随手指、圆点落在最近数据点上、松手淡出
             val si = scrubIdx
@@ -511,7 +511,7 @@ internal fun TrendLineChart(
                 val lineX = scrubX.coerceIn(0f, w)
                 val dotX = xOf(si)
                 drawLine(c.ink.copy(alpha = 0.30f * sa), Offset(lineX, padTop), Offset(lineX, h - padBottom), strokeWidth = 1.dp.toPx(), pathEffect = dash)
-                drawCircle(c.limeStrong, radius = 3.4.dp.toPx(), center = Offset(dotX, yOf(incomePoints.getOrElse(si) { 0f })), alpha = sa)
+                drawCircle(c.income, radius = 3.4.dp.toPx(), center = Offset(dotX, yOf(incomePoints.getOrElse(si) { 0f })), alpha = sa)
                 drawCircle(c.ink, radius = 3.4.dp.toPx(), center = Offset(dotX, yOf(expensePoints.getOrElse(si) { 0f })), alpha = sa)
             }
             }
@@ -684,7 +684,7 @@ internal fun MonthlyBars(data: LedgerData, year: Int, highlightMonth: String) {
                         Box(
                             Modifier.width(4.dp).height(incomeH.dp)
                                 .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                                .background(c.limeStrong),
+                                .background(c.income),
                         )
                         Box(
                             Modifier.width(4.dp).height(expenseH.dp)

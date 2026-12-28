@@ -422,13 +422,13 @@ fun GlassDock(
         host.scrollToTopTicks += 1
     }
 
-    // 选中色：浅色用深绿 #15803D，深色换青柠绿亮版；未选中色沿用墨绿灰
-    val accent = if (c.dark) c.lime else Color(0xFF15803D)
-    val idleInk = if (c.dark) c.ink2 else Color(0xFF3C4A38)
+    // 苹果风：浅色选中为黑、未选中为灰；深色选中为白、未选中为灰
+    val accent = if (c.dark) c.lime else QzFixed.LimeInk
+    val idleInk = c.ink2
     val container = if (glassEnabled) {
-        if (c.dark) Color(0xFF1C1C1E).copy(alpha = 0.55f) else Color(0xFFFAFAFA).copy(alpha = 0.4f)
+        if (c.dark) Color(0xFF1C1C1E).copy(alpha = 0.55f) else Color(0xFFFFFFFF).copy(alpha = 0.82f)
     } else {
-        if (c.dark) c.surface else c.sheet
+        if (c.dark) c.surface else c.surface
     }
     val dockBackdrop = if (glassEnabled) backdrop else emptyBackdrop()
 

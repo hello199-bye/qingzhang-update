@@ -279,7 +279,7 @@ fun AvatarCropDialog(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("使用头像", color = c.limeInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("使用头像", color = if (c.dark) c.limeInk else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -347,7 +347,7 @@ fun ProfileEditDialog(
                         .hapticClick { picker.launch("image/*") },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("＋", color = c.limeInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("＋", color = if (c.dark) c.limeInk else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.width(16.dp))

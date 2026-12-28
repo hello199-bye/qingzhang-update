@@ -183,9 +183,9 @@ fun SwipeActionRow(
         Box(Modifier.matchParentSize().drawBehind {
             val cur = offset
             if (cur > 0.5f) {
-                drawRoundRect(color = c.lime.copy(alpha = 0.92f), cornerRadius = CornerRadius(14.dp.toPx()))
+                drawRoundRect(color = (if (c.dark) c.lime else QzFixed.LimeInk).copy(alpha = 0.92f), cornerRadius = CornerRadius(14.dp.toPx()))
                 drawRoundRect(
-                    color = c.limeStrong,
+                    color = if (c.dark) c.limeStrong else QzFixed.LimeInk,
                     topLeft = Offset(0f, 0f),
                     size = Size(minOf(cur, size.width), size.height),
                     cornerRadius = CornerRadius(14.dp.toPx()),
@@ -205,7 +205,7 @@ fun SwipeActionRow(
                     Icon(
                         Icons.Rounded.Edit,
                         contentDescription = "编辑",
-                        tint = QzFixed.LimeInk,
+                        tint = if (c.dark) QzFixed.LimeInk else Color.White,
                         modifier = Modifier
                             .graphicsLayer {
                                 val frac = (abs(offset) / actionW).coerceIn(0f, 1f)

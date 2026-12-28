@@ -150,11 +150,11 @@ fun TabletRail(
     // 平板任务栏选中图标/文字色：浅色用炭黑 QzFixed.LimeInk（原深绿 #15803D），深色保持青柠；
     // 选中胶囊仍是原来的 10% 黑白淡药丸，按压/拖动升起的透镜采样同一选中色（图标剪影 = accent）
     val accent = if (c.dark) c.lime else QzFixed.LimeInk
-    val idleInk = if (c.dark) c.ink2 else Color(0xFF3C4A38)
+    val idleInk = c.ink2
     val container = if (glassEnabled) {
-        if (c.dark) Color(0xFF1C1C1E).copy(alpha = 0.55f) else Color(0xFFFAFAFA).copy(alpha = 0.4f)
+        if (c.dark) Color(0xFF1C1C1E).copy(alpha = 0.55f) else Color(0xFFFFFFFF).copy(alpha = 0.82f)
     } else {
-        if (c.dark) c.surface else c.sheet
+        if (c.dark) c.surface else c.surface
     }
     val dockBackdrop = if (glassEnabled) backdrop else emptyBackdrop()
 

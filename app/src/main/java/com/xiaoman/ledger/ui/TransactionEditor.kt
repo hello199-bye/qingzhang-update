@@ -372,13 +372,13 @@ fun TransactionEditorScreen(
                             Icon(
                                 splitIcon ?: ImageVector.vectorResource(R.drawable.ic_ui_tag),
                                 contentDescription = null,
-                                tint = if (cat != null) c.limeInk else c.ink2,
+                                tint = if (cat != null) (if (c.dark) c.limeInk else Color.White) else c.ink2,
                                 modifier = Modifier.size(15.dp),
                             )
                             Spacer(Modifier.width(5.dp))
                             Text(
                                 cat?.name ?: "选择分类",
-                                color = if (cat != null) c.limeInk else c.ink2,
+                                color = if (cat != null) (if (c.dark) c.limeInk else Color.White) else c.ink2,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -913,7 +913,7 @@ private fun EditorTypeItem(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = if (selected) QzFixed.LimeInk else c.ink3,
+                tint = if (selected) (if (c.dark) QzFixed.LimeInk else Color.White) else c.ink3,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -1028,7 +1028,7 @@ private fun EditorSectionLabel(text: String, required: Boolean = true, compact: 
 private fun DateQuickChip(label: String, selected: Boolean, withCalendar: Boolean, compact: Boolean = false, onClick: () -> Unit) {
     val c = Qz.colors
     val bg by animateColorAsState(
-        targetValue = if (selected) (if (c.dark) c.limeSoft else Color(0xFFF4FFD9)) else c.inset,
+        targetValue = if (selected) (if (c.dark) c.limeSoft else Color(0xFFEAF3FF)) else c.inset,
         animationSpec = tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
         label = "date-chip-bg",
     )

@@ -114,61 +114,65 @@ object AnnualShare {
     fun buildBitmap(report: AnnualReport): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
-        cv.drawColor(AColor.parseColor("#15160F"))
-        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AColor.argb(60, 200, 240, 74) }
+        val bg = AColor.parseColor("#F2F2F7")
+        val ink = AColor.parseColor("#1C1C1E")
+        val muted = AColor.parseColor("#8E8E93")
+        val line = AColor.parseColor("#E5E5EA")
+        val blue = AColor.parseColor("#007AFF")
+        val green = AColor.parseColor("#248A3D")
+        cv.drawColor(bg)
+        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AColor.argb(18, 0, 122, 255) }
         cv.drawCircle(1020f, 60f, 460f, glow)
-        val glow2 = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AColor.argb(28, 221, 255, 114) }
-        cv.drawCircle(40f, 1400f, 360f, glow2)
 
         var y = 110f
-        cv.drawText("青账 · ${report.year} 年度报告", 80f, y, paint(38f, AColor.parseColor("#DDFF72"), true))
+        cv.drawText("青账 · ${report.year} 年度报告", 80f, y, paint(38f, ink, true))
         y += 80f
-        cv.drawText(report.keyword, 80f, y + 56f, paint(92f, AColor.WHITE, true))
+        cv.drawText(report.keyword, 80f, y + 56f, paint(92f, blue, true))
         y += 110f
-        val body = paint(34f, AColor.argb(225, 255, 255, 255))
-        for (line in wrap(report.headline, body, W - 160f, 3)) {
+        val body = paint(34f, AColor.argb(190, 28, 28, 30))
+        for (lineText in wrap(report.headline, body, W - 160f, 3)) {
             y += 52f
-            cv.drawText(line, 80f, y, body)
+            cv.drawText(lineText, 80f, y, body)
         }
         y += 54f
-        cv.drawLine(80f, y, W - 80f, y, Paint().apply { color = AColor.argb(40, 255, 255, 255); strokeWidth = 2f })
+        cv.drawLine(80f, y, W - 80f, y, Paint().apply { color = line; strokeWidth = 2f })
         y += 70f
         // 三个关键数字
         val labels = listOf("全年支出" to report.totals.expense, "全年收入" to report.totals.income, "全年结余" to report.totals.net)
         labels.forEachIndexed { i, (label, cents) ->
             val x = 80f + i * 320f
-            cv.drawText(label, x, y, paint(28f, AColor.argb(170, 255, 255, 255)))
+            cv.drawText(label, x, y, paint(28f, muted))
             cv.drawText(
                 (if (cents < 0) "−¥" else "¥") + Money.formatCents(cents),
                 x, y + 70f,
-                paint(48f, if (i == 2) AColor.parseColor("#DDFF72") else AColor.WHITE, true),
+                paint(48f, if (i == 1) green else ink, true),
             )
         }
         y += 140f
         cv.drawText(
             "结余率 ${report.savingsRate?.let { Money.percent(it) } ?: "—"}  ·  记账 ${report.recordDays} 天  ·  活跃 ${report.activeMonths} 个月",
-            80f, y, paint(28f, AColor.argb(190, 255, 255, 255)),
+            80f, y, paint(28f, muted),
         )
         y += 70f
         // 支出 TOP 分类
         if (report.topCategories.isNotEmpty()) {
-            cv.drawText("支出 TOP 分类", 80f, y, paint(34f, AColor.parseColor("#DDFF72"), true))
+            cv.drawText("支出 TOP 分类", 80f, y, paint(34f, ink, true))
             y += 46f
             val maxAmount = report.topCategories.maxOf { it.amount }.coerceAtLeast(1)
             report.topCategories.forEachIndexed { index, slice ->
                 val label = "${index + 1}. ${slice.name}"
-                cv.drawText(label, 80f, y + 28f, paint(32f, AColor.WHITE, true))
-                cv.drawText("¥" + Money.formatCents(slice.amount), W - 80f, y + 28f, paint(32f, AColor.WHITE, true, Paint.Align.RIGHT))
+                cv.drawText(label, 80f, y + 28f, paint(32f, ink, true))
+                cv.drawText("¥" + Money.formatCents(slice.amount), W - 80f, y + 28f, paint(32f, ink, true, Paint.Align.RIGHT))
                 val barY = y + 46f
-                cv.drawRoundRect(80f, barY, W - 80f, barY + 18f, 9f, 9f, Paint().apply { color = AColor.argb(30, 255, 255, 255) })
+                cv.drawRoundRect(80f, barY, W - 80f, barY + 18f, 9f, 9f, Paint().apply { color = line })
                 val width = (W - 160f) * (slice.amount.toFloat() / maxAmount)
-                cv.drawRoundRect(80f, barY, 80f + width, barY + 18f, 9f, 9f, Paint().apply { color = AColor.parseColor("#C8F04A") })
+                cv.drawRoundRect(80f, barY, 80f + width, barY + 18f, 9f, 9f, Paint().apply { color = blue })
                 y += 96f
             }
         }
         // 页脚
-        cv.drawText("记录每一笔，心里有数。", 80f, H - 110f, paint(34f, AColor.WHITE, true))
-        cv.drawText("青账 · 本地记账 · 数据只保存在你的手机里", 80f, H - 66f, paint(24f, AColor.argb(150, 255, 255, 255)))
+        cv.drawText("记录每一笔，心里有数。", 80f, H - 110f, paint(34f, ink, true))
+        cv.drawText("青账 · 本地记账 · 数据只保存在你的手机里", 80f, H - 66f, paint(24f, muted))
         return bmp
     }
 
@@ -339,51 +343,17 @@ fun AnnualReportScreen(
             Spacer(Modifier.height(6.dp))
             // 年度关键词封面
             val coverShape = RoundedCornerShape(if (c.dark) QzSpacing.cardRadius else 24.dp)
-            val accent = if (c.dark) c.lime else c.limeDeep
+            val accent = c.limeDeep
             Box(
                 Modifier
                     .fillMaxWidth()
                     .clip(coverShape)
-                    .background(c.surface)
-                    .then(
-                        if (c.dark) Modifier
-                        else Modifier
-                            .drawBehind {
-                                val w = size.width
-                                val h = size.height
-                                drawRect(
-                                    brush = Brush.radialGradient(
-                                        colorStops = arrayOf(0f to Color(0x66C8F04A), 0.58f to Color.Transparent),
-                                        center = Offset(w, -0.1f * h),
-                                        radius = maxOf(w * 1.2f, h * 1.5f),
-                                    ),
-                                )
-                                drawRect(
-                                    brush = Brush.radialGradient(
-                                        colorStops = arrayOf(0f to Color(0x1FC8F04A), 0.55f to Color.Transparent),
-                                        center = Offset(0f, 1.15f * h),
-                                        radius = maxOf(w * 0.9f, h * 1.2f),
-                                    ),
-                                )
-                            }
-                            .border(1.dp, c.line, coverShape),
-                    ),
+                    .background(c.surface),
             ) {
-                // 右上同心圆环装饰（深色保持克制，不绘制）
-                if (!c.dark) {
-                    Box(
-                        Modifier.align(Alignment.TopEnd).offset(x = 80.dp, y = (-110).dp).size(250.dp)
-                            .border(1.dp, Color(0x33A8CC2E), CircleShape),
-                    )
-                    Box(
-                        Modifier.align(Alignment.TopEnd).offset(x = 46.dp, y = (-76).dp).size(182.dp)
-                            .border(1.dp, Color(0x21A8CC2E), CircleShape),
-                    )
-                }
                 Column(Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            Modifier.clip(RoundedCornerShape(50)).background(c.limeSoft).padding(horizontal = 9.dp, vertical = 3.dp),
+                            Modifier.clip(RoundedCornerShape(50)).background(if (c.dark) Color(0xFF1A2A40) else Color(0x14007AFF)).padding(horizontal = 9.dp, vertical = 3.dp),
                         ) {
                             Text("年度关键词", color = c.limeDeep, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.44.sp)
                         }
@@ -426,7 +396,7 @@ fun AnnualReportScreen(
                         Spacer(Modifier.height(12.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
-                                Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(c.limeSoft),
+                                Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(if (c.dark) Color(0xFF1A2A40) else Color(0x14007AFF)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = accent, modifier = Modifier.size(17.dp))
@@ -437,7 +407,7 @@ fun AnnualReportScreen(
                                 Text(if (aiReady) "已开启 · 可选，结果仅供参考" else "可选，自带 API Key", color = c.ink3, fontSize = 11.sp)
                             }
                             Box(
-                                Modifier.clip(RoundedCornerShape(50)).background(c.limeSoft).padding(horizontal = 9.dp, vertical = 4.dp),
+                                Modifier.clip(RoundedCornerShape(50)).background(if (c.dark) Color(0xFF1A2A40) else Color(0x14007AFF)).padding(horizontal = 9.dp, vertical = 4.dp),
                             ) {
                                 Text(if (aiReady) "已开启" else "未开启", color = accent, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                             }
@@ -460,7 +430,7 @@ fun AnnualReportScreen(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val aiBtnFg = if (c.dark) c.limeInk else c.lime
+                            val aiBtnFg = if (c.dark) c.limeInk else Color.White
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = aiBtnFg, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(if (aiReady) "调整 AI 配置" else "去配置 AI", color = aiBtnFg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -481,12 +451,12 @@ fun AnnualReportScreen(
                         Text("截至 ${if (year == currentYear) "${Dates.todayISO().substring(5, 7).toInt()}月" else "12月"}", color = c.ink3, fontSize = 11.sp)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NumberTileMoney("全年结余", report.totals.net, if (c.dark) c.lime else c.limeDeep, Modifier.weight(1f))
+                        NumberTileMoney("全年结余", report.totals.net, c.ink, Modifier.weight(1f))
                         NumberTileMoney("月均支出", report.totals.expense / report.elapsedMonths.coerceAtLeast(1), c.ink, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NumberTileMoney("全年收入", report.totals.income, if (c.dark) c.lime else c.limeDeep, Modifier.weight(1f))
+                        NumberTileMoney("全年收入", report.totals.income, c.income, Modifier.weight(1f))
                         NumberTile("记账天数", "${report.recordDays} 天 · 最长连续 ${report.longestStreak} 天", c.ink, Modifier.weight(1f))
                     }
                 }
@@ -504,7 +474,7 @@ fun AnnualReportScreen(
                                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                                     Row(Modifier.height(90.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Box(Modifier.width(8.dp).height(expenseH.dp).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(if (c.dark) Color(0xFFB7B4A9) else QzFixed.LimeInk))
-                                        Box(Modifier.width(8.dp).height(incomeH.dp).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(c.limeStrong))
+                                        Box(Modifier.width(8.dp).height(incomeH.dp).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(c.income))
                                     }
                                     Spacer(Modifier.height(8.dp))
                                     Text("${m.substring(5, 7).toInt()}", color = c.ink3, fontSize = 10.sp)
@@ -686,23 +656,27 @@ fun AnnualReportScreen(
                     .weight(1f)
                     .height(50.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(if (report.hasData) c.lime else c.lime.copy(alpha = 0.45f))
+                    .background(
+                        if (report.hasData) (if (c.dark) c.lime else QzFixed.LimeInk)
+                        else (if (c.dark) c.lime else QzFixed.LimeInk).copy(alpha = 0.4f),
+                    )
                     .then(
                         if (report.hasData && !saving) Modifier.hapticClick(onClick = onSaveImage) else Modifier,
                     ),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val saveFg = if (c.dark) c.limeInk else Color.White
                 Icon(
                     Icons.Rounded.Download,
                     contentDescription = null,
-                    tint = c.limeInk.copy(alpha = if (report.hasData) 1f else 0.55f),
+                    tint = saveFg.copy(alpha = if (report.hasData) 1f else 0.55f),
                     modifier = Modifier.size(17.dp),
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     if (saving) "保存中…" else "保存图片",
-                    color = c.limeInk.copy(alpha = if (report.hasData) 1f else 0.55f),
+                    color = saveFg.copy(alpha = if (report.hasData) 1f else 0.55f),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )

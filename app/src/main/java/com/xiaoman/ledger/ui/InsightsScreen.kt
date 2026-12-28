@@ -50,7 +50,7 @@ import com.xiaoman.ledger.domain.InsightEngine
 import com.xiaoman.ledger.domain.Money
 
 fun insightToneColor(tone: String, dark: Boolean = false): Color = when (tone) {
-    "positive" -> if (dark) Color(0xFFB9E84A) else Color(0xFF5B7A12)
+    "positive" -> if (dark) Color(0xFF6BD098) else Color(0xFF248A3D)
     "warning" -> if (dark) Color(0xFFFFB86B) else Color(0xFFB45309)
     else -> if (dark) Color(0xFFB7B4A9) else Color(0xFF5C5A53)
 }
@@ -316,30 +316,7 @@ fun InsightsScreen(
                 Modifier
                     .fillMaxWidth()
                     .clip(coverShape)
-                    .background(c.surface)
-                    .then(
-                        if (c.dark) Modifier
-                        else Modifier
-                            .drawBehind {
-                                val w = size.width
-                                val h = size.height
-                                drawRect(
-                                    brush = Brush.radialGradient(
-                                        colorStops = arrayOf(0f to Color(0x66C8F04A), 0.58f to Color.Transparent),
-                                        center = Offset(w, -0.1f * h),
-                                        radius = maxOf(w * 1.2f, h * 1.5f),
-                                    ),
-                                )
-                                drawRect(
-                                    brush = Brush.radialGradient(
-                                        colorStops = arrayOf(0f to Color(0x1FC8F04A), 0.55f to Color.Transparent),
-                                        center = Offset(0f, 1.15f * h),
-                                        radius = maxOf(w * 0.9f, h * 1.2f),
-                                    ),
-                                )
-                            }
-                            .border(1.dp, c.line, coverShape),
-                    ),
+                    .background(c.surface),
             ) {
                 Column(Modifier.padding(22.dp)) {
                     Text(

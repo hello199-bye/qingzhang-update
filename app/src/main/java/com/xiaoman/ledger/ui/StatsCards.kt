@@ -120,17 +120,13 @@ internal fun SumHeroCard(
     val statGreenDeep = sumHeroStatGreenDeep(c.dark)
     val statGreen = if (c.dark) Color(0xFF86D492) else Color(0xFF7DD08A)
     val statBlue = if (c.dark) Color(0xFF5B9BF7) else Color(0xFF4A8FF9)
-    val surface3 = if (c.dark) Color(0xFF2C2C2E) else Color(0xFFE8E3D5)
-    val lineStrong = if (c.dark) Color(0xFF3A3A3C) else Color(0xFFD9D3C4)
-    val useGlass = !c.dark && LocalGlassEnabled.current && LocalGlassBackdrop.current != null
+    val surface3 = if (c.dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
+    val lineStrong = if (c.dark) Color(0xFF3A3A3C) else Color(0xFFE5E5EA)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (useGlass) Modifier.qzLiquidGlass(shape = shape, container = qzGlassContainer(), rim = qzGlassRim())
-                else Modifier.clip(shape).background(c.surface)
-                    .then(if (c.dark) Modifier else Modifier.border(1.dp, c.line, shape)),
-            ),
+            .clip(shape)
+            .background(c.surface),
     ) {
         // 右上迷你装饰图（虚线 + 色块柱）
         Canvas(
@@ -260,15 +256,11 @@ internal fun ActivityCard(
     val shape = RoundedCornerShape(QzSpacing.cardRadius)
     val statGray = sumHeroStatGray(c.dark)
     val statDot = if (c.dark) Color(0xFF333336) else Color(0xFFC6C9D2)
-    val useGlass = !c.dark && LocalGlassEnabled.current && LocalGlassBackdrop.current != null
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (useGlass) Modifier.qzLiquidGlass(shape = shape, container = qzGlassContainer(), rim = qzGlassRim())
-                else Modifier.clip(shape).background(c.surface)
-                    .then(if (c.dark) Modifier else Modifier.border(1.dp, c.line, shape)),
-            ),
+            .clip(shape)
+            .background(c.surface),
     ) {
         Column(
             Modifier.fillMaxWidth().padding(
@@ -349,36 +341,19 @@ internal fun ComboTrendCard(
 ) {
     val c = Qz.colors
     val shape = RoundedCornerShape(QzSpacing.cardRadius)
-    val muted = if (c.dark) c.ink3 else c.ink3
-    val sub = if (c.dark) c.ink3 else Color(0xCC68655C)
-    val accent = if (c.dark) c.lime else c.limeDeep
-    val chipBg = if (c.dark) Color(0x24DDFF72) else c.limeSoft
-    val rule = if (c.dark) c.line else c.line
-    val track = if (c.dark) c.line else Color(0x1420211F)
-    val incomeColor = if (c.dark) c.lime else c.income
-    val ink = if (c.dark) c.ink else c.ink
-    val baseBrush = Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF6F8FA)))
+    val muted = c.ink3
+    val sub = c.ink3
+    val accent = c.limeDeep
+    val chipBg = if (c.dark) Color(0x260A84FF) else Color(0x14007AFF)
+    val rule = c.line
+    val track = c.line
+    val incomeColor = c.income
+    val ink = c.ink
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .then(
-                if (c.dark) Modifier.background(c.surface)
-                else Modifier
-                    .background(baseBrush)
-                    .drawBehind {
-                        val w = size.width
-                        val h = size.height
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colorStops = arrayOf(0f to Color(0x29C8F04A), 0.55f to Color.Transparent),
-                                center = Offset(w, 0f),
-                                radius = maxOf(w * 1.2f, h * 0.9f),
-                            ),
-                        )
-                    }
-                    .border(1.dp, c.line, shape),
-            ),
+            .background(c.surface),
     ) {
         Column(
             Modifier.fillMaxWidth().padding(
@@ -517,7 +492,7 @@ internal fun ComboTrendCard(
                                 transformOrigin = TransformOrigin(0f, 0.5f)
                             }
                             .clip(RoundedCornerShape(50))
-                            .background(Brush.horizontalGradient(listOf(c.limeStrong, c.lime))),
+                            .background(Brush.horizontalGradient(listOf(c.limeDeep, c.limeDeep))),
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -572,46 +547,15 @@ internal fun StatTile(
     val c = Qz.colors
     val isExpense = type == "expense"
     val shape = RoundedCornerShape(QzSpacing.cardRadius)
-    val labelColor = when {
-        c.dark -> c.ink3
-        isExpense -> Color(0xFFC6C9BA)
-        else -> Color(0xFF4B5B14)
-    }
-    val amountColor = when {
-        c.dark -> if (isExpense) Color.White else c.income
-        isExpense -> Color.White
-        else -> QzFixed.LimeInk
-    }
-    val subColor = when {
-        c.dark -> c.ink3
-        isExpense -> QzFixed.HeroMuted
-        else -> Color(0xFF41500F)
-    }
+    val labelColor = c.ink3
+    val amountColor = if (isExpense) c.ink else c.income
+    val subColor = c.ink3
     Box(
         modifier = modifier
             .clip(shape)
-            .then(
-                if (c.dark) Modifier.background(c.surface)
-                else Modifier.background(
-                    if (isExpense) {
-                        Brush.linearGradient(listOf(Color(0xFF2B2C23), Color(0xFF15160F)))
-                    } else {
-                        Brush.linearGradient(listOf(Color(0xFFE4FF86), Color(0xFFC6F044)))
-                    },
-                ),
-            )
+            .background(c.surface)
             .hapticClick(onClick = onClick),
     ) {
-        if (isExpense && !c.dark) {
-            Box(
-                Modifier.align(Alignment.TopEnd).offset(x = 22.dp, y = (-26).dp).size(104.dp)
-                    .border(1.dp, Color(0x22DDFF72), CircleShape),
-            )
-            Box(
-                Modifier.align(Alignment.TopEnd).offset(x = 34.dp, y = (-14).dp).size(60.dp)
-                    .clip(CircleShape).background(Brush.radialGradient(listOf(Color(0x33C8F04A), Color.Transparent))),
-            )
-        }
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
                 if (isExpense) "支出" else "收入",

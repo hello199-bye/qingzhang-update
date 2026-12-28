@@ -118,7 +118,7 @@ data class Subscription(
     /** weekly | monthly | quarterly | yearly | once */
     val cycle: String = "monthly",
     val categoryId: String = "other",
-    val color: String = "#DDFF72",
+    val color: String = "#4A8FF9",
     val colorKey: String? = null,
     /** emoji | app */
     val iconKind: String = "emoji",

@@ -308,7 +308,7 @@ fun AdjustmentItemRow(
                     .hapticClick(onClick = onReceive)
                     .padding(horizontal = 11.dp, vertical = 6.dp),
             ) {
-                Text("到账", color = c.limeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("到账", color = if (c.dark) c.limeInk else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.width(6.dp))
         }

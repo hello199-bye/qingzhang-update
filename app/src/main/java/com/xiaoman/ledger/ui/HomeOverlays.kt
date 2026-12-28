@@ -302,8 +302,9 @@ private fun CalendarDayCell(
 ) {
     val c = Qz.colors
     val txCount = group?.transactions?.size ?: 0
+    val selInk = if (c.dark) c.limeInk else Color.White
     val dayColor = when {
-        selected -> c.limeInk
+        selected -> selInk
         isToday -> c.limeDeep
         else -> c.ink
     }
@@ -339,13 +340,13 @@ private fun CalendarDayCell(
                             .height(11.dp)
                             .widthIn(min = 11.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(if (selected) c.limeInk.copy(alpha = 0.16f) else c.insetDeep)
+                            .background(if (selected) selInk.copy(alpha = 0.16f) else c.insetDeep)
                             .padding(horizontal = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             if (txCount > 9) "9+" else "$txCount",
-                            color = if (selected) c.limeInk else c.ink2,
+                            color = if (selected) selInk else c.ink2,
                             fontSize = 7.sp,
                             fontWeight = FontWeight.Bold,
                             lineHeight = 8.sp,
@@ -356,15 +357,15 @@ private fun CalendarDayCell(
                 dayText()
             }
             if (group != null) {
-                val ink = if (selected) c.limeInk else c.ink
-                val inkSoft = if (selected) c.limeInk.copy(alpha = 0.75f) else c.ink3
+                val ink = if (selected) selInk else c.ink
+                val inkSoft = if (selected) selInk.copy(alpha = 0.75f) else c.ink3
                 val amountLine = if (compact) 11.sp else TextUnit.Unspecified
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = if (compact) 0.dp else 1.dp)) {
                     if (group.expense > 0) {
                         Text(Money.compactCents(group.expense), color = ink, fontSize = 9.sp, lineHeight = amountLine, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                     if (group.income > 0) {
-                        Text("+" + Money.compactCents(group.income), color = if (selected) c.limeInk else c.income, fontSize = 9.sp, lineHeight = amountLine, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text("+" + Money.compactCents(group.income), color = if (selected) selInk else c.income, fontSize = 9.sp, lineHeight = amountLine, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                     if (group.expense <= 0 && group.income <= 0) {
                         Box(Modifier.padding(top = if (compact) 1.dp else 5.dp).size(if (compact) 3.5.dp else 4.dp).clip(CircleShape).background(inkSoft))
@@ -381,13 +382,13 @@ private fun CalendarDayCell(
                     .height(14.dp)
                     .widthIn(min = 14.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (selected) c.limeInk.copy(alpha = 0.16f) else c.insetDeep)
+                    .background(if (selected) selInk.copy(alpha = 0.16f) else c.insetDeep)
                     .padding(horizontal = 3.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     "$txCount",
-                    color = if (selected) c.limeInk else c.ink2,
+                    color = if (selected) selInk else c.ink2,
                     fontSize = 8.5.sp,
                     fontWeight = FontWeight.Bold,
                     lineHeight = 10.sp,

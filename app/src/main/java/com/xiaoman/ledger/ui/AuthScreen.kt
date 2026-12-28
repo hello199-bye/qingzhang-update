@@ -234,10 +234,10 @@ private fun AuthPage(
                         Modifier
                             .size(50.dp)
                             .clip(RoundedCornerShape(17.dp))
-                            .background(c.heroStart),
+                            .background(if (c.dark) Color.White else QzFixed.LimeInk),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("青", color = QzFixed.Lime, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        Text("青", color = if (c.dark) QzFixed.LimeInk else Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {
@@ -254,7 +254,7 @@ private fun AuthPage(
                         .then(
                             if (c.dark) Modifier
                             else Modifier.shadow(
-                                elevation = 14.dp,
+                                elevation = 8.dp,
                                 shape = RoundedCornerShape(20.dp),
                                 clip = false,
                                 ambientColor = Color(0x0D20211F),
@@ -262,11 +262,7 @@ private fun AuthPage(
                             ),
                         )
                         .clip(RoundedCornerShape(20.dp))
-                        .background(if (c.dark) c.surface else c.solid)
-                        .then(
-                            if (c.dark) Modifier
-                            else Modifier.border(1.dp, Color(0xCCFFFFFF), RoundedCornerShape(20.dp)),
-                        )
+                        .background(c.surface)
                         .padding(horizontal = 18.dp, vertical = 18.dp),
                 ) {
                     if (isReset) {
@@ -533,10 +529,7 @@ private fun AuthPage(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(50))
-                            .then(
-                                if (c.dark) Modifier
-                                else Modifier.background(Color(0x99FFFFFF)),
-                            )
+                            .background(c.surface)
                             .hapticClick { if (!busy && !codeBusy) vm.continueOffline() }
                             .padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center,

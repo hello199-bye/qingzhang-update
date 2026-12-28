@@ -130,7 +130,7 @@ fun SubscriptionDetailSheet(
                         .hapticClick { onEdit(subscription) }
                         .padding(horizontal = 13.dp, vertical = 7.dp),
                 ) {
-                    Text("编辑订阅", color = c.limeInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("编辑订阅", color = if (c.dark) c.limeInk else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(
                     "订阅详情",
@@ -158,7 +158,7 @@ fun SubscriptionDetailSheet(
                         .clip(RoundedCornerShape(26.dp))
                         .background(
                             Brush.linearGradient(
-                                listOf(parseHexColor(palette.from, Color(0xFF26271F)), parseHexColor(palette.to, Color(0xFF15160F))),
+                                listOf(parseHexColor(palette.from, Color(0xFF2C2C2E)), parseHexColor(palette.to, Color(0xFF1C1C1E))),
                             ),
                         )
                         .padding(18.dp),
@@ -258,7 +258,7 @@ private fun DetailTag(text: String, lime: Boolean = false) {
             .background(if (lime) c.lime else Color.White.copy(alpha = 0.14f))
             .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
-        Text(text, color = if (lime) c.limeInk else Color.White.copy(alpha = 0.86f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = if (lime) (if (c.dark) c.limeInk else Color.White) else Color.White.copy(alpha = 0.86f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

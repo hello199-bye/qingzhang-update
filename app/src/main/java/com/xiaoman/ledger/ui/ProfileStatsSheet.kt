@@ -426,42 +426,38 @@ private fun NetStatContent(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(if (c.dark) QzSpacing.cardRadius else if (wide) QzSpacing.CardRadius else 26.dp))
-            .then(
-                if (c.dark) Modifier.background(c.surface)
-                else Modifier.background(Brush.linearGradient(listOf(Color(0xFF2A2B22), Color(0xFF15160F)))),
-            ),
+            .background(c.surface),
     ) {
-        if (!c.dark) HeroDecor()
         Column(Modifier.padding(if (wide) QzSpacing.CardPadding else 20.dp)) {
-            Text("净资产", color = if (c.dark) c.ink3 else Color(0xFFC6C9BA), fontSize = 12.sp)
+            Text("净资产", color = c.ink3, fontSize = 12.sp)
             Spacer(Modifier.height(4.dp))
-            HeroMoney(cents = net.net, color = Color.White, fontSize = if (wide) 28 else 32)
+            HeroMoney(cents = net.net, color = c.ink, fontSize = if (wide) 28 else 32)
             Spacer(Modifier.height(if (wide) 12.dp else 14.dp))
             Row(Modifier.fillMaxWidth()) {
-                val muted = if (c.dark) c.ink3 else QzFixed.HeroMuted
+                val muted = c.ink3
                 Column(Modifier.weight(1f)) {
                     Text("总资产", color = muted, fontSize = 11.5.sp)
-                    Text("¥" + Money.formatCents(net.assets), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("¥" + Money.formatCents(net.assets), color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Column(Modifier.weight(1f)) {
                     Text("总负债", color = muted, fontSize = 11.5.sp)
-                    Text("¥" + Money.formatCents(net.liabilities), color = Color(0xFFFF9B8C), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("¥" + Money.formatCents(net.liabilities), color = c.danger, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             if (total > 0) {
                 Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Color(0x22FFFFFF))) {
+                Row(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(c.line)) {
                     if (assetShare > 0f) {
-                        Box(Modifier.weight(assetShare.coerceAtLeast(0.01f)).fillMaxWidth().height(6.dp).background(c.limeStrong))
+                        Box(Modifier.weight(assetShare.coerceAtLeast(0.01f)).fillMaxWidth().height(6.dp).background(c.ink))
                     }
                     if (liabilityShare > 0f) {
-                        Box(Modifier.weight(liabilityShare.coerceAtLeast(0.01f)).fillMaxWidth().height(6.dp).background(Color(0xFFFF8A7A)))
+                        Box(Modifier.weight(liabilityShare.coerceAtLeast(0.01f)).fillMaxWidth().height(6.dp).background(c.danger))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    Text("资产 ${Money.percent(assetShare)}", color = if (c.dark) c.ink3 else QzFixed.HeroMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                    Text("负债 ${Money.percent(liabilityShare)}", color = if (c.dark) c.ink3 else QzFixed.HeroMuted, fontSize = 11.sp)
+                    Text("资产 ${Money.percent(assetShare)}", color = c.ink3, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    Text("负债 ${Money.percent(liabilityShare)}", color = c.ink3, fontSize = 11.sp)
                 }
             }
         }

@@ -53,12 +53,12 @@ object SubsBrand {
         CardPalette("#2A0E12", "#5E1A22", "#FF6B7A"),
         CardPalette("#0B1830", "#17376B", "#6D8DFF"),
         CardPalette("#1A1C1E", "#34383C", "#E8E4D8"),
-        CardPalette("#141414", "#2B2B2B", "#DDFF72"),
+        CardPalette("#141414", "#2B2B2B", "#0A84FF"),
     )
 
     private fun shade(hex: String, factor: Double): String {
         val cleaned = hex.removePrefix("#")
-        if (!Regex("^[0-9a-fA-F]{6}$").matches(cleaned)) return "#171815"
+        if (!Regex("^[0-9a-fA-F]{6}$").matches(cleaned)) return "#1C1C1E"
         val value = cleaned.toInt(16)
         val r = (((value shr 16) and 255) * factor).toInt().coerceIn(0, 255)
         val g = (((value shr 8) and 255) * factor).toInt().coerceIn(0, 255)

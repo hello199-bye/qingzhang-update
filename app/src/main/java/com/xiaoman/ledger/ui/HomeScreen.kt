@@ -961,7 +961,7 @@ private fun TabletHomeTopBar(
                 name = profileName,
                 avatarPath = profileAvatar.ifBlank { null },
                 size = 40.dp,
-                bg = if (c.dark) c.surface else Color(0xFF1D1E1B),
+                bg = if (c.dark) c.surface else Color(0xFF1C1C1E),
                 fontSize = 15,
             )
         }
@@ -1091,7 +1091,7 @@ private fun HomeHeader(
                         name = profileName,
                         avatarPath = profileAvatar.ifBlank { null },
                         size = 52.dp,
-                        bg = if (c.dark) c.surface else Color(0xFF1D1E1B),
+                        bg = if (c.dark) c.surface else Color(0xFF1C1C1E),
                         fontSize = 19,
                     )
                 }
@@ -1100,7 +1100,7 @@ private fun HomeHeader(
                         .align(Alignment.BottomEnd)
                         .size(13.dp)
                         .clip(CircleShape)
-                        .background(c.limeStrong)
+                        .background(Color(0xFF34C759))
                         .border(2.dp, pageBg, CircleShape),
                 )
             }
@@ -1169,41 +1169,12 @@ private fun BalanceCard(
     val c = Qz.colors
     val shape = RoundedCornerShape(QzSpacing.cardRadius)
     val expenseInk = if (c.dark) Color(0xFFE9974E) else Color(0xFFD97428)
+    // 苹果风纯白大圆角卡（浅色 / 深色同一结构，无光晕、无装饰环）
     Box(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(c.surface)
-            .drawBehind {
-                // 深色（iOS 风格）：纯 #1C1C1E 卡面，不铺渐变 / 光晕 / 装饰环
-                if (c.dark) return@drawBehind
-                val w = size.width
-                val h = size.height
-                // 浅色：右上大青柠光晕 + 左下淡青柠光晕
-                drawRect(
-                    Brush.radialGradient(
-                        colorStops = arrayOf(0f to Color(0x6BC8F04A), 0.6f to Color.Transparent),
-                        center = androidx.compose.ui.geometry.Offset(w, -0.3f * h),
-                        radius = maxOf(w * 1.2f, h * 1.7f),
-                    ),
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        colorStops = arrayOf(0f to Color(0x1FC8F04A), 0.55f to Color.Transparent),
-                        center = androidx.compose.ui.geometry.Offset(0f, 1.2f * h),
-                        radius = maxOf(w * 0.7f, h),
-                    ),
-                )
-                // 右上角装饰细环（对应原版 ::after 圆环）：直接绘制，不参与布局测量，不再把卡片撑高
-                val ringHalf = 140.dp.toPx()
-                drawCircle(
-                    color = Color(0x38A8CC2E),
-                    radius = ringHalf - 0.5.dp.toPx(),
-                    center = androidx.compose.ui.geometry.Offset(w - 54.dp.toPx(), 12.dp.toPx()),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
-                )
-            }
-            .then(if (c.dark) Modifier else Modifier.border(1.dp, c.line, shape)),
+            .background(c.surface),
     ) {
         Column(
             Modifier.padding(
@@ -1216,7 +1187,7 @@ private fun BalanceCard(
                 Spacer(Modifier.weight(1f))
                 Text(
                     if (isCurrentMonth) "截至今日" else "截至 ${Dates.shortDate(Dates.monthEndISO(month))}",
-                    color = if (c.dark) c.lime else c.limeDeep,
+                    color = c.ink3,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -1253,7 +1224,7 @@ private fun BalanceCard(
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                Box(Modifier.width(1.dp).height(22.dp).background(if (c.dark) c.line else Color(0xFFD9D3C4)))
+                Box(Modifier.width(1.dp).height(22.dp).background(if (c.dark) c.line else Color(0xFFE5E5EA)))
                 Spacer(Modifier.width(14.dp))
                 Column(
                     Modifier
@@ -1292,15 +1263,12 @@ private val BudgetCardLine = TextStyle(
 private fun BudgetRemainingCard(budget: LedgerMath.BudgetOverview, overBudget: Boolean, onClick: () -> Unit) {
     val c = Qz.colors
     val shape = RoundedCornerShape(if (c.dark) QzSpacing.cardRadius else if (LocalWideLayout.current) QzSpacing.CardRadius else 20.dp)
-    val useGlass = !c.dark && LocalGlassEnabled.current && LocalGlassBackdrop.current != null
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (useGlass) Modifier.qzLiquidGlass(shape = shape, container = qzGlassContainer(), rim = qzGlassRim())
-                else Modifier.clip(shape).background(c.surface)
-                    .then(if (c.dark) Modifier else Modifier.border(1.dp, Color(0x99FFFFFF), shape)),
-            )
+            .clip(shape)
+            .background(c.surface)
+            .then(if (c.dark) Modifier else Modifier.border(1.dp, c.line, shape))
             .hapticClick(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1442,14 +1410,15 @@ private fun QuickActions(onAdd: (String) -> Unit, onOpenBudget: () -> Unit) {
                         .then(
                             if (c.dark) Modifier
                             else Modifier.shadow(
-                                elevation = 8.dp,
+                                elevation = if (primary) 4.dp else 1.dp,
                                 shape = CircleShape,
                                 ambientColor = Color(0x1420211F),
-                                spotColor = if (primary) Color(0x55C8F04A) else Color(0x1F20211F),
+                                spotColor = Color(0x1F20211F),
                             ),
                         )
                         .clip(CircleShape)
-                        .background(if (primary) (if (c.dark) c.lime else Color(0xFF1D1E1B)) else c.surface),
+                        .background(if (primary) (if (c.dark) c.lime else QzFixed.LimeInk) else c.surface)
+                        .then(if (primary || c.dark) Modifier else Modifier.border(1.dp, c.line, CircleShape)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -1519,26 +1488,11 @@ fun DayCard(
     val relative = Dates.relativeDayLabel(group.date)
     val isRelative = relative != Dates.shortDate(group.date)
     val shape = RoundedCornerShape(QzSpacing.cardRadius)
-    val useGlass = !c.dark && LocalGlassEnabled.current && LocalGlassBackdrop.current != null
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (c.dark || useGlass) Modifier
-                else Modifier.shadow(
-                    elevation = if (LocalWideLayout.current) 6.dp else 12.dp,
-                    shape = shape,
-                    clip = false,
-                    ambientColor = Color(0x0D20211F),
-                    spotColor = Color(0x1620211F),
-                ),
-            )
-            .then(
-                if (useGlass) Modifier.qzLiquidGlass(shape = shape, container = qzGlassContainer(), rim = qzGlassRim())
-                else Modifier.clip(shape).background(c.surface).then(
-                    if (c.dark) Modifier else Modifier.border(1.dp, Color(0x99FFFFFF), shape),
-                ),
-            )
+            .clip(shape)
+            .background(c.surface)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1648,7 +1602,7 @@ private fun WideViewTab(text: String, selected: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = if (selected) c.limeInk else c.ink2, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+        Text(text, color = if (selected) (if (c.dark) c.limeInk else Color.White) else c.ink2, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
     }
 }
 

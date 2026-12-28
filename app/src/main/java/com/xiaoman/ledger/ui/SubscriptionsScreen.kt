@@ -146,7 +146,7 @@ fun SubscriptionsScreen(
             val amount = list.sumOf { LedgerMath.subscriptionMonthlyCNY(it) }
             Triple(catId, amount, amount.toFloat() / total)
         }.sortedByDescending { it.second }
-        val palette = listOf("#DDFF72", "#DDEDB4", "#A8CC2E", "#7F9A22", "#556614", "#94A3B8", "#3B3C36")
+        val palette = listOf("#4A8FF9", "#7DD08A", "#F0A85A", "#A18BE0", "#E5858E", "#5AC8FA", "#94A3B8")
         grouped.mapIndexed { index, (catId, amount, ratio) ->
             Triple(Meta.subCategory(catId), amount, ratio to palette[index % palette.size])
         }
@@ -167,21 +167,7 @@ fun SubscriptionsScreen(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(if (c.dark) QzSpacing.cardRadius else QzSpacing.CardRadius))
-                        .then(
-                            if (c.dark) Modifier.background(c.surface)
-                            else Modifier
-                                .background(Brush.linearGradient(listOf(Color(0xFF26271F), Color(0xFF15160F))))
-                                .drawBehind {
-                                    // 右上角青柠柔光：用 drawBehind 直接绘制，不占布局高度（卡片高度只由文字内容决定）
-                                    drawRect(
-                                        Brush.radialGradient(
-                                            colors = listOf(Color(0x55C8F04A), Color(0x00C8F04A)),
-                                            center = Offset(size.width - 72.dp.toPx(), 28.dp.toPx()),
-                                            radius = 120.dp.toPx(),
-                                        ),
-                                    )
-                                },
-                        ),
+                        .background(c.surface),
                 ) {
                     // 右上角续费提示胶囊
                     Row(
@@ -189,36 +175,35 @@ fun SubscriptionsScreen(
                             .align(Alignment.TopEnd)
                             .padding(top = 10.dp, end = 12.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(if (dueCount > 0) c.lime else Color(0x1FFFFFFF))
-                            .border(1.dp, if (dueCount > 0) Color(0x66FFFFFF) else Color(0x1FFFFFFF), RoundedCornerShape(50))
+                            .background(if (dueCount > 0) (if (c.dark) c.lime else QzFixed.LimeInk) else c.inset)
                             .padding(horizontal = 9.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             if (dueCount > 0) Icons.Rounded.NotificationsNone else Icons.Rounded.PlayArrow,
                             contentDescription = null,
-                            tint = if (dueCount > 0) c.limeInk else Color(0xFFD5D7CA),
+                            tint = if (dueCount > 0) (if (c.dark) c.limeInk else Color.White) else c.ink3,
                             modifier = Modifier.size(12.dp),
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
                             if (dueCount > 0) "本周 $dueCount 个续费" else "近期无续费",
-                            color = if (dueCount > 0) c.limeInk else Color(0xFFD5D7CA),
+                            color = if (dueCount > 0) (if (c.dark) c.limeInk else Color.White) else c.ink3,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
                     Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        Text("每月订阅", color = if (c.dark) c.ink3 else Color(0xFFC6C9BA), fontSize = 11.5.sp)
+                        Text("每月订阅", color = c.ink3, fontSize = 11.5.sp)
                         Spacer(Modifier.height(1.dp))
                         Row(verticalAlignment = Alignment.Bottom) {
-                            Text("¥", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 2.dp, end = 2.dp))
-                            Text(Money.formatCents(monthly), color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text("¥", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 2.dp, end = 2.dp))
+                            Text(Money.formatCents(monthly), color = c.ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.height(2.dp))
                         Text(
                             if (active.isEmpty()) "还没有订阅 · 每年 ¥0.00" else "${active.size} 个订阅 · 每年 ¥${Money.formatCents(yearly)}",
-                            color = if (c.dark) c.ink3 else QzFixed.HeroMuted,
+                            color = c.ink3,
                             fontSize = 11.sp,
                         )
                     }
@@ -291,7 +276,7 @@ fun SubscriptionsScreen(
     // 平板订阅分布（对照原版 subscriptionCategoryBreakdown：只算自动续费且未结束的订阅）
     val wideBreakdown = remember(active) {
         val sum = active.sumOf { LedgerMath.subscriptionMonthlyCNY(it) }.coerceAtLeast(1L)
-        val palette = listOf("#DDFF72", "#DDEDB4", "#A8CC2E", "#7F9A22", "#556614", "#94A3B8", "#3B3C36")
+        val palette = listOf("#4A8FF9", "#7DD08A", "#F0A85A", "#A18BE0", "#E5858E", "#5AC8FA", "#94A3B8")
         active.groupBy { it.categoryId }
             .map { (catId, list) ->
                 val amount = list.sumOf { LedgerMath.subscriptionMonthlyCNY(it) }
@@ -731,7 +716,7 @@ private fun SubscriptionSwapDeck(
                         .drawBehind {
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(Color(0x24DDFF72), Color(0x00DDFF72)),
+                                    colors = listOf(if (c.dark) Color(0x1AFFFFFF) else Color(0x101C1C1E), Color.Transparent),
                                     center = center,
                                     radius = size.minDimension / 2f,
                                 ),
@@ -780,8 +765,8 @@ private fun SubscriptionSwapDeck(
                         animationSpec = QzMotion.SpringFollow.respectMotion(LocalMotionEnabled.current),
                         label = "swap-dot-cycle",
                     )
-                    val activeColor = if (c.dark) Color(0xFFF7F4EC) else Color(0xFF343A35)
-                    val idleColor = if (c.dark) Color(0x3DF7F4EC) else Color(0x47343A35)
+                    val activeColor = if (c.dark) Color(0xFFFFFFFF) else Color(0xFF343A35)
+                    val idleColor = if (c.dark) Color(0x3DFFFFFF) else Color(0x47343A35)
                     Row(
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 250.dp).height(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -987,8 +972,8 @@ private fun SwapCardFace(
 ) {
     val c = Qz.colors
     // 共享元素锚点：只绑定节点坐标引用（普通字段），滚动 / 卡片拖动时不再每帧写 Rect 状态触发重组
-    val from = parseHexColor(palette.from, Color(0xFF26271F))
-    val to = parseHexColor(palette.to, Color(0xFF15160F))
+    val from = parseHexColor(palette.from, Color(0xFF2C2C2E))
+    val to = parseHexColor(palette.to, Color(0xFF1C1C1E))
     val shape = RoundedCornerShape(if (c.dark) QzSpacing.cardRadius else if (LocalWideLayout.current) QzSpacing.CardRadius else 20.dp)
     val cycleLabel = Meta.cycleLabel(subscription.cycle)
     val endedByDate = LedgerMath.subscriptionEndedByDate(subscription, today)
@@ -1225,59 +1210,8 @@ private fun TabletSubHero(
     val due = dueCount > 0
     Box(
         modifier = modifier
-            .then(
-                if (dark) Modifier
-                else Modifier.shadow(
-                    elevation = 6.dp,
-                    shape = shape,
-                    clip = false,
-                    ambientColor = Color(0x0D20211F),
-                    spotColor = Color(0x1620211F),
-                ),
-            )
             .clip(shape)
-            .background(c.sheet)
-            .then(
-                if (dark) Modifier
-                else Modifier.border(1.dp, c.line, shape).drawBehind {
-                    val w = size.width
-                    val h = size.height
-                    // 浅色 hero 两团荧光：右上强光 + 左下弱光（深色保持 #1C1C1E 纯色）
-                    drawRect(
-                        Brush.radialGradient(
-                            colors = listOf(Color(0x6BC8F04A), Color.Transparent),
-                            center = Offset(w, -h * 0.30f),
-                            radius = maxOf(w * 1.2f, h * 1.7f),
-                        )
-                    )
-                    drawRect(
-                        Brush.radialGradient(
-                            colors = listOf(Color(0x1FC8F04A), Color.Transparent),
-                            center = Offset(0f, h * 1.2f),
-                            radius = maxOf(w * 0.7f, h),
-                        )
-                    )
-                    // 右上角细弧装饰（.sub-hero-glow：220dp 圆，top -96dp、right -64dp；卡片 overflow hidden 裁掉外溢）
-                    val r = 110.dp.toPx()
-                    val cx = w + 64.dp.toPx() - r
-                    val cy = -96.dp.toPx() + r
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0x24C8F04A), Color.Transparent),
-                            center = Offset(cx, cy),
-                            radius = r,
-                        ),
-                        radius = r,
-                        center = Offset(cx, cy),
-                    )
-                    drawCircle(
-                        color = Color(0x33A8CC2E),
-                        radius = r - 0.5.dp.toPx(),
-                        center = Offset(cx, cy),
-                        style = Stroke(width = 1.dp.toPx()),
-                    )
-                },
-            ),
+            .background(c.surface),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
@@ -1286,7 +1220,7 @@ private fun TabletSubHero(
         ) {
             Column(Modifier.weight(1f)) {
                 Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(c.limeSoft)
+                    Modifier.clip(RoundedCornerShape(50)).background(if (c.dark) Color(0xFF1A2A40) else Color(0x14007AFF))
                         .padding(horizontal = 9.dp, vertical = 3.dp),
                 ) {
                     Text(
@@ -1335,20 +1269,20 @@ private fun TabletSubHero(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (due) c.limeStrong else c.limeSoft)
+                            .background(if (due) (if (dark) c.lime else QzFixed.LimeInk) else c.inset)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             if (due) Icons.Rounded.NotificationsNone else Icons.Rounded.CalendarMonth,
                             contentDescription = null,
-                            tint = if (due) QzFixed.LimeInk else c.limeDeep,
+                            tint = if (due) (if (dark) c.limeInk else Color.White) else c.ink3,
                             modifier = Modifier.size(14.dp),
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (due) "本周 $dueCount 个续费" else "近期无续费",
-                            color = if (due) QzFixed.LimeInk else c.limeDeep,
+                            color = if (due) (if (dark) c.limeInk else Color.White) else c.ink3,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,

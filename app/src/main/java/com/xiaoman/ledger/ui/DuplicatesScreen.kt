@@ -161,7 +161,7 @@ private fun DuplicateGroupCard(
                     .fillMaxWidth()
                     .padding(vertical = 3.dp)
                     .clip(RoundedCornerShape(if (LocalWideLayout.current) QzSpacing.SmallCardRadius else 14.dp))
-                    .background(if (kept) (if (c.dark) Color(0x332E3A14) else Color(0xFFF4FFD9)) else Color.Transparent)
+                    .background(if (kept) (if (c.dark) Color(0x331A2A40) else Color(0xFFEAF3FF)) else Color.Transparent)
                     .hapticClick { keptId = tx.id }
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -174,7 +174,7 @@ private fun DuplicateGroupCard(
                         .border(1.5.dp, if (kept) c.limeStrong else c.ink3.copy(alpha = 0.4f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (kept) Icon(Icons.Rounded.Check, contentDescription = "保留", tint = c.limeInk, modifier = Modifier.size(14.dp))
+                    if (kept) Icon(Icons.Rounded.Check, contentDescription = "保留", tint = if (c.dark) c.limeInk else Color.White, modifier = Modifier.size(14.dp))
                 }
                 Spacer(Modifier.width(9.dp))
                 MonogramBadge(label = cat?.name ?: "未", size = 36.dp, fontSize = 15)
@@ -229,11 +229,11 @@ private fun DuplicateGroupCard(
                     .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = c.limeInk, modifier = Modifier.size(15.dp))
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = if (c.dark) c.limeInk else Color.White, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
                     "删除其余 ${(group.transactions.size - 1).coerceAtLeast(0)} 笔",
-                    color = c.limeInk,
+                    color = if (c.dark) c.limeInk else Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                 )

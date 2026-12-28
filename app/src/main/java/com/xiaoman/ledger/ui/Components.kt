@@ -152,8 +152,9 @@ fun CircleIconButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        // 默认 surface 的圆形按钮跟随液态玻璃材质（与底栏「+」同源）；自定义底色的保持实色
-        val useGlass = LocalGlassEnabled.current &&
+        // 浅色统一为纯白实色圆钮（细淡描边）；深色保留玻璃质感
+        val useGlass = c.dark &&
+            LocalGlassEnabled.current &&
             LocalGlassBackdrop.current != null &&
             bg == c.surface
         Box(
@@ -163,7 +164,11 @@ fun CircleIconButton(
                     if (useGlass) Modifier.qzLiquidGlass(shape = CircleShape, container = qzGlassContainer(), rim = qzGlassRim())
                     else Modifier.clip(CircleShape).background(bg),
                 )
-                .then(if (border && !useGlass) Modifier.border(1.dp, borderColor ?: c.line, CircleShape) else Modifier),
+                .then(
+                    if (!useGlass && (border || (!c.dark && bg == c.surface))) {
+                        Modifier.border(1.dp, borderColor ?: c.line, CircleShape)
+                    } else Modifier,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(iconSize))
@@ -177,7 +182,7 @@ fun LimePillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     bg: Color = Qz.colors.lime,
-    fg: Color = Qz.colors.limeInk,
+    fg: Color = if (Qz.colors.dark) Qz.colors.limeInk else QzFixed.Lime,
     height: Dp = QzSpacing.controlHeight,
     fontSize: Int = 14,
     enabled: Boolean = true,
@@ -385,35 +390,12 @@ fun QzCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Qz.colors
-    // 浅色：卡片采用与底部任务栏同源的液态玻璃（关闭开关或自定义表面色时退回经典样式）；
-    // 深色（iOS 风格）：卡片深灰 #1C1C1E、大圆角 28dp、无边框无阴影，不铺玻璃
-    val useGlass = !c.dark &&
-        LocalGlassEnabled.current &&
-        LocalGlassBackdrop.current != null &&
-        color == c.surface
+    // 苹果风：浅色为纯白卡片（无玻璃、无阴影、靠浅灰底衬出层次），深色为深灰大圆角卡片
     val effectiveShape = if (c.dark) RoundedCornerShape(QzSpacing.cardRadius) else shape
     val base = modifier
         .fillMaxWidth()
-        .then(
-            if (c.dark || useGlass) Modifier
-            else Modifier.shadow(
-                elevation = 6.dp,
-                shape = effectiveShape,
-                clip = false,
-                ambientColor = Color(0x0D20211F),
-                spotColor = Color(0x1620211F),
-            ),
-        )
-        .then(
-            when {
-                c.dark -> Modifier.clip(effectiveShape).background(color)
-                useGlass -> Modifier.qzLiquidGlass(shape = effectiveShape, container = qzGlassContainer(), rim = qzGlassRim())
-                else -> Modifier
-                    .clip(effectiveShape)
-                    .background(color)
-                    .border(1.dp, Color(0x99FFFFFF), effectiveShape)
-            },
-        )
+        .clip(effectiveShape)
+        .background(color)
         .then(if (onClick != null) Modifier.hapticClick(onClick = onClick) else Modifier)
         .padding(contentPadding)
     Column(modifier = base, content = content)
@@ -590,7 +572,7 @@ fun SelectChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selectedBg: Color = Qz.colors.lime,
-    selectedFg: Color = Qz.colors.limeInk,
+    selectedFg: Color = if (Qz.colors.dark) Qz.colors.limeInk else QzFixed.Lime,
     icon: ImageVector? = null,
 ) {
     val c = Qz.colors
@@ -686,7 +668,7 @@ fun Segmented(
             ) {
                 Text(
                     label,
-                    color = if (active) c.limeInk else c.ink2,
+                    color = if (active) (if (c.dark) c.limeInk else QzFixed.Lime) else c.ink2,
                     fontSize = 13.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
@@ -717,13 +699,14 @@ fun QzSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
         animationSpec = QzMotion.SpringMicro.respectMotion(LocalMotionEnabled.current),
         label = "switch-stretch",
     )
+    // iOS 风格开关：开启为系统绿轨道 + 白色滑块
     val trackColor by animateColorAsState(
-        targetValue = if (checked) c.lime else c.line,
+        targetValue = if (checked) (if (c.dark) Color(0xFF30D158) else Color(0xFF34C759)) else c.line,
         animationSpec = tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
         label = "switch-track",
     )
     val thumbColor by animateColorAsState(
-        targetValue = if (checked) c.limeInk else c.surface,
+        targetValue = if (checked) Color.White else c.surface,
         animationSpec = tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
         label = "switch-thumb-color",
     )
@@ -782,7 +765,7 @@ fun ConfirmDialog(
     val confirmHaptic = rememberHapticAction(if (danger) HapticFeedbackType.Reject else HapticFeedbackType.Confirm)
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Qz.sheetBg,
+        containerColor = AppleStyle.card(c.dark),
         shape = RoundedCornerShape(if (LocalWideLayout.current) QzSpacing.CardRadius else 26.dp),
         title = { Text(title, color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         text = { Text(message, color = c.ink2, fontSize = 14.sp, lineHeight = 21.sp) },
@@ -1146,7 +1129,7 @@ fun ProfileAvatar(
     avatarPath: String?,
     size: Dp,
     modifier: Modifier = Modifier,
-    bg: Color = Color(0xFF1D1E1B),
+    bg: Color = Color(0xFF1C1C1E),
     textColor: Color = QzFixed.Lime,
     fontSize: Int = 19,
 ) {

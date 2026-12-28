@@ -247,8 +247,8 @@ object LedgerStore {
     }
 
     private fun normalizeColor(colorKey: String?, fallback: String): String {
-        val key = colorKey ?: return if (fallback.isNotBlank()) fallback else "#DDFF72"
-        return COLOR_KEY_HEX[key] ?: fallback.ifBlank { "#DDFF72" }
+        val key = colorKey ?: return if (fallback.isNotBlank()) fallback else "#4A8FF9"
+        return COLOR_KEY_HEX[key] ?: fallback.ifBlank { "#4A8FF9" }
     }
 
     private fun todayFallback(): String {
@@ -261,7 +261,7 @@ object LedgerStore {
     }
 
     val COLOR_KEY_HEX: Map<String, String> = mapOf(
-        "auto" to "#DDFF72",
+        "auto" to "#4A8FF9",
         "blue" to "#A9D6FF",
         "purple" to "#D9C8FF",
         "red" to "#FFC2B8",

@@ -189,7 +189,7 @@ fun MonthlyReviewScreen(
                         Modifier.size(30.dp).clip(RoundedCornerShape(50)).background(c.lime),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = c.limeInk, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = if (c.dark) c.limeInk else Color.White, modifier = Modifier.size(16.dp))
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
@@ -226,37 +226,34 @@ fun MonthlyReviewScreen(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(if (c.dark) QzSpacing.cardRadius else if (wide) QzSpacing.CardRadius else 26.dp))
-                    .then(
-                        if (c.dark) Modifier.background(c.surface)
-                        else Modifier.background(Brush.linearGradient(listOf(Color(0xFF2A2B22), Color(0xFF15160F)))),
-                    )
+                    .background(c.surface)
                     .padding(if (wide) QzSpacing.CardPadding else 20.dp),
             ) {
-                Text("${Dates.monthLabel(month)} · 收支摘要", color = if (c.dark) c.ink3 else QzFixed.HeroMuted, fontSize = 12.sp, lineHeight = if (wide) 17.sp else TextUnit.Unspecified)
+                Text("${Dates.monthLabel(month)} · 收支摘要", color = c.ink3, fontSize = 12.sp, lineHeight = if (wide) 17.sp else TextUnit.Unspecified)
                 Spacer(Modifier.height(if (wide) 6.dp else 8.dp))
                 // 月报数字 count-up（保持 ¥、千分位与两位小数）
                 AnimatedMoney(
                     cents = totals.net,
                     style = TextStyle(
-                        color = Color.White,
+                        color = c.ink,
                         fontSize = if (wide) 28.sp else 30.sp,
                         lineHeight = if (wide) 34.sp else TextUnit.Unspecified,
                         fontWeight = FontWeight.Bold,
                     ),
                     symbol = true,
                 )
-                Text("本月结余", color = if (c.dark) c.ink3 else QzFixed.HeroMuted, fontSize = 12.sp)
+                Text("本月结余", color = c.ink3, fontSize = 12.sp)
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    ReviewStatMoney("收入", totals.income, QzFixed.Lime, Modifier.weight(1f))
-                    ReviewStatMoney("支出", totals.expense, Color.White, Modifier.weight(1f))
-                    ReviewStat("结余率", savingsRate?.let { Money.percent(it) } ?: "—", Color.White, Modifier.weight(1f))
+                    ReviewStatMoney("收入", totals.income, c.income, Modifier.weight(1f))
+                    ReviewStatMoney("支出", totals.expense, c.ink, Modifier.weight(1f))
+                    ReviewStat("结余率", savingsRate?.let { Money.percent(it) } ?: "—", c.ink, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    ReviewStat("笔数", "${monthTx.size} 笔", Color.White, Modifier.weight(1f))
-                    ReviewStatMoney("日均支出", totals.expense / elapsedDays.coerceAtLeast(1), Color.White, Modifier.weight(1f))
-                    ReviewStatMoney("退款/报销到账", receivables, Color.White, Modifier.weight(1f))
+                    ReviewStat("笔数", "${monthTx.size} 笔", c.ink, Modifier.weight(1f))
+                    ReviewStatMoney("日均支出", totals.expense / elapsedDays.coerceAtLeast(1), c.ink, Modifier.weight(1f))
+                    ReviewStatMoney("退款/报销到账", receivables, c.ink, Modifier.weight(1f))
                 }
             }
             if (budget.hasTotal && budget.totalBudget > 0) {
@@ -346,7 +343,7 @@ fun MonthlyReviewScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             if (isChecked) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = c.limeInk, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = if (c.dark) c.limeInk else Color.White, modifier = Modifier.size(14.dp))
                             }
                         }
                         Spacer(Modifier.width(8.dp))

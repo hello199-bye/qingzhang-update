@@ -181,7 +181,7 @@ private fun BrandSplash(hint: String) {
             appear.snapTo(1f)
         }
     }
-    Box(Modifier.fillMaxSize().background(ComposeColor(0xFFF1F2EF))) {
+    Box(Modifier.fillMaxSize().background(ComposeColor(0xFFF2F2F7))) {
         Column(
             modifier = Modifier.align(Alignment.Center).graphicsLayer {
                 alpha = ((appear.value - 0.86f) / 0.14f).coerceIn(0f, 1f)
@@ -191,16 +191,16 @@ private fun BrandSplash(hint: String) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.size(72.dp).clip(CircleShape).background(ComposeColor(0xFF1D1E1B)),
+                Modifier.size(72.dp).clip(CircleShape).background(ComposeColor(0xFF1C1C1E)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("青", color = ComposeColor(0xFFDDFF72), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text("青", color = ComposeColor(0xFFFFFFFF), fontSize = 30.sp, fontWeight = FontWeight.Bold)
             }
             Box(Modifier.padding(top = 16.dp)) {
-                Text("青账", color = ComposeColor(0xFF20211F), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("青账", color = ComposeColor(0xFF1C1C1E), fontSize = 24.sp, fontWeight = FontWeight.Bold)
             }
             Box(Modifier.padding(top = 6.dp)) {
-                Text(hint, color = ComposeColor(0xFF68655C), fontSize = 13.sp)
+                Text(hint, color = ComposeColor(0xFF8E8E93), fontSize = 13.sp)
             }
         }
     }
@@ -228,7 +228,7 @@ private fun LegacyMigrationView(onFinish: (String?) -> Unit) {
         finishOnce(pendingJson[0])
     }
 
-    Box(Modifier.fillMaxSize().background(ComposeColor(0xFFF1F2EF))) {
+    Box(Modifier.fillMaxSize().background(ComposeColor(0xFFF2F2F7))) {
         // 隐藏 WebView：只负责读取旧数据，不参与界面展示
         AndroidView(
             modifier = Modifier.size(1.dp),

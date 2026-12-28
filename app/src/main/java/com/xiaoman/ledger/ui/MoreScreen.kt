@@ -145,7 +145,7 @@ fun MoreScreen(
                     name = profileName,
                     avatarPath = profileAvatar.ifBlank { null },
                     size = 42.dp,
-                    bg = if (c.dark) c.insetDeep else Color(0xFF1D1E1B),
+                    bg = if (c.dark) c.insetDeep else Color(0xFF1C1C1E),
                     fontSize = 17,
                 )
                 Spacer(Modifier.width(11.dp))
@@ -632,7 +632,7 @@ private fun MoreMenuRow(
                             .background(c.lime)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
-                        Text(badge, color = c.limeInk, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                        Text(badge, color = if (c.dark) c.limeInk else Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -749,7 +749,7 @@ fun MenuRow(
                             .background(c.lime)
                             .padding(horizontal = 7.dp, vertical = 2.dp),
                     ) {
-                        Text(badge, color = c.limeInk, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(badge, color = if (c.dark) c.limeInk else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

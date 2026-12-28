@@ -159,13 +159,12 @@ fun FormDialog(
                         .widthIn(max = 480.dp)
                         .fillMaxWidth()
                         .then(
-                            if (LocalWideLayout.current && !c.dark) {
+                            if (!c.dark) {
                                 Modifier.shadow(28.dp, RoundedCornerShape(28.dp), clip = false, ambientColor = Color(0x14000000), spotColor = Color(0x33000000))
                             } else Modifier,
                         )
                         .clip(RoundedCornerShape(28.dp))
-                        .background(Qz.sheetBg)
-                        .then(if (c.dark) Modifier else Modifier.border(1.dp, Color(0x99FFFFFF), RoundedCornerShape(28.dp)))
+                        .background(AppleStyle.card(c.dark))
                         .padding(22.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
@@ -174,19 +173,15 @@ fun FormDialog(
                     content()
                     Spacer(Modifier.height(18.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { close() }) { Text("取消", color = c.ink2) }
+                        TextButton(onClick = { close() }) { Text("取消", color = c.ink2, fontSize = 15.sp) }
                         Spacer(Modifier.weight(1f))
                         LimePillButton(
                             text = confirmText,
                             onClick = onConfirm,
                             modifier = Modifier.width(120.dp),
                             height = 44.dp,
-                            bg = if (blackConfirm) {
-                                if (confirmEnabled) AppleStyle.pillBg(c.dark) else AppleStyle.pillBg(c.dark).copy(alpha = 0.4f)
-                            } else {
-                                if (confirmEnabled) c.lime else c.lime.copy(alpha = 0.4f)
-                            },
-                            fg = if (blackConfirm) AppleStyle.pillFg(c.dark) else c.limeInk,
+                            bg = AppleStyle.pillBg(c.dark).let { if (confirmEnabled) it else it.copy(alpha = 0.4f) },
+                            fg = AppleStyle.pillFg(c.dark),
                         )
                     }
                 }
@@ -266,25 +261,21 @@ fun AccountsScreen(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(if (c.dark) QzSpacing.cardRadius else 26.dp))
-                    .then(
-                        if (c.dark) Modifier.background(c.surface)
-                        else Modifier.background(Brush.linearGradient(listOf(Color(0xFF2A2B22), Color(0xFF15160F)))),
-                    ),
+                    .background(c.surface),
             ) {
-                if (!c.dark) HeroDecor()
                 Column(Modifier.padding(20.dp)) {
-                    Text("净资产", color = if (c.dark) c.ink3 else Color(0xFFC6C9BA), fontSize = 13.sp)
+                    Text("净资产", color = c.ink3, fontSize = 13.sp)
                     Spacer(Modifier.height(4.dp))
-                    HeroMoney(cents = net.net, color = Color.White, fontSize = 30)
+                    HeroMoney(cents = net.net, color = c.ink, fontSize = 30)
                     Spacer(Modifier.height(14.dp))
                     Row(Modifier.fillMaxWidth()) {
                         Column(Modifier.weight(1f)) {
-                            Text("总资产", color = if (c.dark) c.ink3 else QzFixed.HeroMuted, fontSize = 12.sp)
-                            Text("¥" + Money.formatCents(net.assets), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("总资产", color = c.ink3, fontSize = 12.sp)
+                            Text("¥" + Money.formatCents(net.assets), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Column(Modifier.weight(1f)) {
-                            Text("总负债", color = if (c.dark) c.ink3 else QzFixed.HeroMuted, fontSize = 12.sp)
-                            Text("¥" + Money.formatCents(net.liabilities), color = Color(0xFFFF9B8C), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("总负债", color = c.ink3, fontSize = 12.sp)
+                            Text("¥" + Money.formatCents(net.liabilities), color = c.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -626,7 +617,7 @@ fun BudgetsScreen(
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         "¥" + Money.formatCents(if (over) overview.spentTotal - overview.totalBudget else overview.remaining.coerceAtLeast(0)),
-                                        color = if (over) c.danger else (if (c.dark) c.lime else c.limeDeep),
+                                        color = if (over) c.danger else c.limeDeep,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     )
@@ -643,7 +634,7 @@ fun BudgetsScreen(
                     Text("分类预算", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text(
                         if (overview.rows.isEmpty()) "＋ 新增" else "调整",
-                        color = if (c.dark) c.lime else c.limeDeep,
+                        color = c.limeDeep,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clip(RoundedCornerShape(50)).hapticClick { dialogTarget = if (overview.rows.isEmpty()) "new" else "adjust" }.padding(horizontal = 4.dp, vertical = 4.dp),
@@ -705,7 +696,7 @@ fun BudgetsScreen(
                         Text("定期账单", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         Text(
                             "＋ 新增",
-                            color = if (c.dark) c.lime else c.limeDeep,
+                            color = c.limeDeep,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clip(RoundedCornerShape(50)).hapticClick { onOpenRecurring() }.padding(horizontal = 4.dp, vertical = 4.dp),
@@ -822,7 +813,7 @@ private fun BudgetsWidePane(
     modifier: Modifier = Modifier,
 ) {
     val c = Qz.colors
-    val limeAction = if (c.dark) c.lime else c.limeDeep
+    val limeAction = c.limeDeep
     val totalOver = overview.hasTotal && overview.ratio > 1f
     val overCount = overview.rows.count { it.spent > it.budget }
     val activeRecurring = data.recurring.count { it.active }

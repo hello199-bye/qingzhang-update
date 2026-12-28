@@ -286,7 +286,7 @@ fun StatsScreen(
             )
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LegendDot(c.limeStrong, "收入")
+                LegendDot(c.income, "收入")
                 Spacer(Modifier.width(12.dp))
                 LegendDot(c.ink, "支出")
                 Spacer(Modifier.weight(1f))
@@ -302,7 +302,7 @@ fun StatsScreen(
     val barsBlock: @Composable () -> Unit = {
         TitledCard(title = "月度收支", trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LegendDot(c.limeStrong, "收入")
+                LegendDot(c.income, "收入")
                 Spacer(Modifier.width(10.dp))
                 LegendDot(c.ink, "支出")
             }
@@ -403,13 +403,13 @@ fun StatsScreen(
                         .fillMaxWidth()
                         .height(48.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(c.limeSoft)
+                        .background(if (c.dark) Color(0xFF1A2A40) else Color(0x14007AFF))
                         .hapticClick { openDetail(flowType) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         "查看${if (flowType == "expense") "支出" else "收入"}明细  ›",
-                        color = if (c.dark) c.lime else c.limeDeep,
+                        color = c.limeDeep,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -716,7 +716,7 @@ internal fun PeriodTabs(selected: String, onSelect: (String) -> Unit) {
             ) {
                 Text(
                     label,
-                    color = if (active) c.limeInk else c.ink2,
+                    color = if (active) (if (c.dark) c.limeInk else Color.White) else c.ink2,
                     fontSize = 14.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                 )
@@ -872,48 +872,14 @@ internal fun InsightHeroCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(c.surface)
-            .then(
-                if (c.dark) Modifier
-                else Modifier
-                    .drawBehind {
-                        val w = size.width
-                        val h = size.height
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colorStops = arrayOf(0f to Color(0x66C8F04A), 0.58f to Color.Transparent),
-                                center = Offset(w, -0.1f * h),
-                                radius = maxOf(w * 1.2f, h * 1.5f),
-                            ),
-                        )
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colorStops = arrayOf(0f to Color(0x24C8F04A), 0.55f to Color.Transparent),
-                                center = Offset(0f, 1.15f * h),
-                                radius = maxOf(w * 0.9f, h * 1.2f),
-                            ),
-                        )
-                    }
-                    .border(1.dp, c.line, shape),
-            ),
+            .background(c.surface),
     ) {
-        // 右上同心圆环装饰（裁切在卡片内；深色保持克制，不绘制）
-        if (!c.dark) {
-            Box(
-                Modifier.align(Alignment.TopEnd).offset(x = 80.dp, y = (-110).dp).size(250.dp)
-                    .border(1.dp, Color(0x33A8CC2E), CircleShape),
-            )
-            Box(
-                Modifier.align(Alignment.TopEnd).offset(x = 46.dp, y = (-76).dp).size(182.dp)
-                    .border(1.dp, Color(0x21A8CC2E), CircleShape),
-            )
-        }
         Column(Modifier.fillMaxWidth().padding(QzSpacing.CardPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(c.limeSoft)
+                        .background(if (c.dark) Color(0xFF1A2A40) else Color(0x14007AFF))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -967,7 +933,7 @@ internal fun InsightHeroCard(
                         .height(38.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (c.dark) c.surface2 else c.surface)
-                        .then(if (c.dark) Modifier else Modifier.border(1.dp, Color(0xFFD9D3C4), RoundedCornerShape(14.dp)))
+                        .then(if (c.dark) Modifier else Modifier.border(1.dp, c.line, RoundedCornerShape(14.dp)))
                         .hapticClick(onClick = onSecondary),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -977,23 +943,13 @@ internal fun InsightHeroCard(
                     Modifier
                         .weight(1f)
                         .height(38.dp)
-                        .then(
-                            if (c.dark) Modifier
-                            else Modifier.shadow(
-                                elevation = 8.dp,
-                                shape = RoundedCornerShape(14.dp),
-                                clip = false,
-                                ambientColor = Color(0x1420211F),
-                                spotColor = Color(0x2920211F),
-                            ),
-                        )
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (c.dark) c.lime else QzFixed.LimeInk)
                         .hapticClick(onClick = onPrimary),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val primaryFg = if (c.dark) c.limeInk else c.lime
+                    val primaryFg = if (c.dark) c.limeInk else Color.White
                     Icon(Icons.Rounded.Share, contentDescription = null, tint = primaryFg, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(5.dp))
                     Text(primaryLabel, color = primaryFg, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
@@ -1007,12 +963,12 @@ internal fun InsightHeroCard(
 internal fun InsightPreviewRow(insight: Insight) {
     val c = Qz.colors
     val toneBg = when (insight.tone) {
-        "positive" -> c.limeSoft
+        "positive" -> if (c.dark) Color(0xFF173121) else Color(0xFFE7F6EC)
         "warning" -> if (c.dark) Color(0xFF2A2417) else Color(0xFFFBF4E2)
-        else -> if (c.dark) Color(0xFF292A24) else Color(0xFFE8E3D5)
+        else -> c.inset
     }
     val toneFg = when (insight.tone) {
-        "positive" -> c.limeDeep
+        "positive" -> if (c.dark) Color(0xFF6BD098) else Color(0xFF248A3D)
         "warning" -> if (c.dark) Color(0xFFE8D2A0) else Color(0xFF8A6A2F)
         else -> c.ink2
     }
