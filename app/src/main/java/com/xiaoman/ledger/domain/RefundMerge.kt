@@ -41,12 +41,13 @@ object RefundMerge {
         return (expense.amount - offset).coerceIn(0L, expense.amount)
     }
 
-    fun refundTagText(amount: Long): String = "已退款 ¥${Money.formatCents(amount)}"
+    fun refundTagText(amount: Long, count: Int = 1): String =
+        "已退款 ¥${Money.formatCents(amount)}" + if (count > 1) " · $count 笔" else ""
 
     /** 备注保留原文并在后面标注「已退款 ¥x.xx」 */
-    fun noteWithRefund(note: String, refundAmount: Long): String {
+    fun noteWithRefund(note: String, refundAmount: Long, count: Int = 1): String {
         if (refundAmount <= 0) return note
-        val tag = refundTagText(refundAmount)
+        val tag = refundTagText(refundAmount, count)
         val base = note.trim()
         return if (base.isEmpty()) tag else "$base · $tag"
     }
@@ -110,6 +111,26 @@ object RefundMerge {
                 it.transactionId == expenseId && it.id in targetIds && it.linkedTransaction != null
             },
         )
+    }
+
+    /**
+     * 支出金额被调小后，把超出新金额的关联退款按关联时间从新到旧取消（对应收入还原回独立流水），
+     * 保证「已关联退款合计 <= 支出金额」。没有超额时原样返回。
+     */
+    fun fitExpenseRefunds(data: LedgerData, expenseId: String, amount: Long): LedgerData {
+        val linked = data.adjustments
+            .filter { it.transactionId == expenseId && it.linkedTransaction != null }
+            .sortedByDescending { it.createdAt }
+        var total = linked.sumOf { refundAmountOf(it) }
+        if (total <= amount) return data
+        var cur = data
+        for (adj in linked) {
+            if (total <= amount) break
+            val next = unlink(cur, expenseId, adj.id) ?: continue
+            cur = next
+            total -= refundAmountOf(adj)
+        }
+        return cur
     }
 
     /** 关联退款被随支出删除 / 编辑成非支出时，把原收入还原成独立流水（避免数据丢失） */

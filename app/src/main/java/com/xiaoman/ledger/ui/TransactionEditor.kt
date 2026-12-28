@@ -149,11 +149,13 @@ fun TransactionEditorScreen(
         data.adjustments.filter { it.transactionId == existing?.id }
     }
     val linkedRefundAdjustments = remember(txAdjustments) { RefundMerge.linkedRefunds(txAdjustments) }
+    val linkedRefundTotal = remember(linkedRefundAdjustments) { RefundMerge.linkedRefundAmount(linkedRefundAdjustments) }
     val normalAdjustments = remember(txAdjustments) { txAdjustments.filter { it.linkedTransaction == null } }
     val splitTotal = splitRows.sumOf { Money.parseAmountToCents(it.amountText) ?: 0L }
     val splitValid = splitRows.size >= 2 && splitRows.all { it.categoryId.isNotBlank() && (Money.parseAmountToCents(it.amountText) ?: 0L) > 0 } &&
         splitTotal == cents && cents > 0
-    val canSave = cents > 0 && when {
+    val belowLinkedRefund = type == "expense" && linkedRefundTotal > 0 && cents in 1..<linkedRefundTotal
+    val canSave = cents > 0 && !belowLinkedRefund && when {
         type == "transfer" -> accountId != toAccountId && accountId.isNotBlank() && toAccountId.isNotBlank()
         splitMode -> splitValid
         else -> categoryId.isNotBlank() || categories.isEmpty()
@@ -532,6 +534,14 @@ fun TransactionEditorScreen(
                         onUnlink = { adjustment -> onDeleteAdjustment(adjustment.id) },
                         onUnlinkAll = { onUnlinkRefund(existing.id) },
                     )
+                    if (belowLinkedRefund) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "金额不能低于已关联退款合计 ¥${Money.formatCents(linkedRefundTotal)}，请先取消部分退款或调高金额",
+                            color = c.danger,
+                            fontSize = 12.sp,
+                        )
+                    }
                 }
                 normalAdjustments.forEach { adjustment ->
                     AdjustmentItemRow(

@@ -914,15 +914,17 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     // ---------------- 流水 ----------------
 
     fun saveTransaction(tx: Transaction) = update { state ->
+        // 支出金额被调小到低于已关联退款合计时，兜底取消超出的退款（还原为独立收入）
+        val base = if (tx.type == "expense") RefundMerge.fitExpenseRefunds(state, tx.id, tx.amount) else state
         val dropped = if (tx.type == "expense") emptyList()
-        else state.adjustments.filter { it.transactionId == tx.id }
-        val adjustments = if (tx.type == "expense") state.adjustments
-        else state.adjustments.filter { it.transactionId != tx.id }
+        else base.adjustments.filter { it.transactionId == tx.id }
+        val adjustments = if (tx.type == "expense") base.adjustments
+        else base.adjustments.filter { it.transactionId != tx.id }
         // 支出改成收入 / 转账：原关联退款还原为独立收入，避免原收入丢失
         val restored = dropped.filter { it.linkedTransaction != null }
-        val restoredTxs = RefundMerge.restoreLinkedIncomes(state, restored)
-        state.copy(
-            transactions = upsert(state.transactions, tx) + restoredTxs,
+        val restoredTxs = RefundMerge.restoreLinkedIncomes(base, restored)
+        base.copy(
+            transactions = upsert(base.transactions, tx) + restoredTxs,
             adjustments = adjustments,
         )
     }

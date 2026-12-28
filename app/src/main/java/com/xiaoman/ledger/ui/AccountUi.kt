@@ -35,6 +35,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -746,6 +750,7 @@ private fun SyncVersionBlock(
     other: SyncRecordView?,
 ) {
     val c = Qz.colors
+    val context = LocalContext.current
     val otherRows = other?.rows?.toMap().orEmpty()
     Column(
         Modifier
@@ -754,7 +759,31 @@ private fun SyncVersionBlock(
             .background(c.inset)
             .padding(horizontal = 11.dp, vertical = 9.dp),
     ) {
-        Text(label, color = c.ink3, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = c.ink3, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            if (view != null) {
+                Text(
+                    "复制",
+                    color = c.limeDeep,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(c.sheet)
+                        .hapticClick {
+                            val text = buildString {
+                                append(label).append("：").append(view.title)
+                                view.rows.forEach { (k, v) -> append('\n').append(k).append("：").append(v) }
+                            }
+                            val cm = context.getSystemService(ClipboardManager::class.java)
+                            cm?.setPrimaryClip(ClipData.newPlainText("青账同步异常-$label", text))
+                            Toast.makeText(context, "已复制${label}内容", Toast.LENGTH_SHORT).show()
+                        }
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                )
+            }
+        }
         if (view == null) {
             Spacer(Modifier.height(3.dp))
             Text(emptyText, color = c.ink2, fontSize = 11.5.sp, lineHeight = 16.sp)

@@ -370,9 +370,14 @@ object BillImport {
             initialBalance = 0, createdAt = baseTime,
         ).also { newAccounts.add(it) }
 
-        val existingExternalIds = data.transactions.mapNotNull { it.externalId }.toSet()
+        // 已关联为退款的收入已移出 transactions（保存在 adjustment.linkedTransaction 中），
+        // 去重时也要算作已存在，避免同一份账单重复导入时把已合并的退款再导一遍。
+        val linkedIncomes = data.adjustments.mapNotNull { it.linkedTransaction }
+        val existingExternalIds = data.transactions.mapNotNull { it.externalId }.toSet() +
+            linkedIncomes.mapNotNull { it.externalId }
         fun fingerprint(row: Row) = "${row.date}|${row.type}|${row.amount}|${row.note.trim().lowercase()}"
-        val existingFingerprints = data.transactions.map { "${it.date}|${it.type}|${it.amount}|${it.note.trim().lowercase()}" }.toSet()
+        val existingFingerprints = data.transactions.map { "${it.date}|${it.type}|${it.amount}|${it.note.trim().lowercase()}" }.toSet() +
+            linkedIncomes.map { "${it.date}|${it.type}|${it.amount}|${it.note.trim().lowercase()}" }
         val batchExternalIds = HashSet<String>()
         val batchFingerprints = HashSet<String>()
         val categoryMap = HashMap<String, Category>()

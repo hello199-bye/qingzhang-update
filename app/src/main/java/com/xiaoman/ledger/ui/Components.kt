@@ -902,8 +902,8 @@ fun StaggerIn(
     val motion = LocalMotionEnabled.current
     val fresh = remember(itemKey) { seen.add(itemKey) }
     if (!fresh || !motion || index > maxAnimatedIndex) {
-        // 不需要入场动画：不建动画对象、不套图层，直接呈现
-        Box(modifier) { content() }
+        // 不需要入场动画：不建动画对象、不套图层；没有额外 modifier 时直接呈现，连包装 Box 节点也省掉
+        if (modifier == Modifier) content() else Box(modifier) { content() }
         return
     }
     val progress = remember(itemKey) { Animatable(0f) }

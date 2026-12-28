@@ -1702,7 +1702,7 @@ fun TransactionRow(
         }
         if (refundAmount > 0) {
             if (isNotEmpty()) append(" · ")
-            append(RefundMerge.refundTagText(refundAmount))
+            append(RefundMerge.refundTagText(refundAmount, linkedRefunds.size))
         }
         if (tx.splits != null && tx.splits.size > 1) {
             if (isNotEmpty()) append(" · ")

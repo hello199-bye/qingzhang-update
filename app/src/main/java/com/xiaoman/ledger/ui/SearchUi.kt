@@ -226,7 +226,7 @@ private fun SearchHitRow(
         if (tx.note.isNotBlank()) append(" · ").append(tx.note)
         if (refundAmount > 0) {
             if (isNotEmpty()) append(" · ")
-            append(RefundMerge.refundTagText(refundAmount))
+            append(RefundMerge.refundTagText(refundAmount, linkedRefunds.size))
         }
     }
     val amount = when (tx.type) {

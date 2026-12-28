@@ -87,6 +87,28 @@ fun RefundPickerDialog(
         confirmText = if (selected.isEmpty()) "确认关联" else "确认关联 ${selected.size} 笔",
         confirmEnabled = canConfirm,
     ) {
+        val targetTitle = expense.note.trim().ifBlank {
+            categoriesById[expense.categoryId]?.name ?: "这笔支出"
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(c.inset)
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+        ) {
+            Text("关联到这笔支出", color = c.ink3, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "$targetTitle · ${Dates.shortDate(expense.date)} · ¥${Money.formatCents(expense.amount)}",
+                color = c.ink,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         val alreadyText = if (alreadyLinked.isNotEmpty()) {
             "已关联 ${alreadyLinked.size} 笔退款（¥${Money.formatCents(RefundMerge.linkedRefundAmount(myAdjustments).coerceAtMost(expense.amount))}）。"
         } else ""
@@ -403,7 +425,8 @@ fun RefundSuggestionDialog(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                if (cand.merchant.isNotBlank()) cand.merchant else "同商户",
+                                (if (cand.merchant.isNotBlank()) cand.merchant else "同商户") +
+                                    " · " + (if (cand.gapDays <= 0) "当天" else "相隔 ${cand.gapDays} 天"),
                                 color = c.ink,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -411,14 +434,16 @@ fun RefundSuggestionDialog(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                "支出 ¥${Money.formatCents(expense.amount)} · ${Dates.shortDate(expense.date)}",
+                                "支出 ¥${Money.formatCents(expense.amount)} · ${Dates.shortDate(expense.date)}" +
+                                    expense.note.trim().takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty(),
                                 color = c.ink2,
                                 fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                "退款收入 ¥${Money.formatCents(income.amount)} · ${Dates.shortDate(income.date)}",
+                                "退款收入 ¥${Money.formatCents(income.amount)} · ${Dates.shortDate(income.date)}" +
+                                    income.note.trim().takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty(),
                                 color = c.income,
                                 fontSize = 11.sp,
                                 maxLines = 1,

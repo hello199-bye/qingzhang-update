@@ -338,7 +338,8 @@ fun TabletTransactionTable(
                                 )
                             }
                             if (seen != null) {
-                                StaggerIn(index = idx, seen = seen, itemKey = "table-${tx.id}", modifier = Modifier.fillMaxWidth()) {
+                                // 不传 modifier：非动画行由 StaggerIn 直接输出内容，省掉每行一个包装 Box 布局节点
+                                StaggerIn(index = idx, seen = seen, itemKey = "table-${tx.id}") {
                                     row()
                                 }
                             } else {
@@ -448,7 +449,7 @@ private fun TabletTableRow(
         else -> ""
     }
     val adjustText = if (linkedRefunds.isNotEmpty()) {
-        RefundMerge.refundTagText(RefundMerge.linkedRefundAmount(adjustments).coerceAtMost(tx.amount))
+        RefundMerge.refundTagText(RefundMerge.linkedRefundAmount(adjustments).coerceAtMost(tx.amount), linkedRefunds.size)
     } else if (badge.isEmpty()) {
         ""
     } else {
@@ -694,7 +695,8 @@ fun SwipeToDeleteRow(
         }
     }
 
-    Box(modifier.clip(RoundedCornerShape(14.dp))) {
+    // 行内容自带圆角底色（drawRoundRect 14dp），红色删除胶囊自带圆角，外层不再套 clip 图层
+    Box(modifier) {
         // 先铺满整行高度，再在右侧放红色删除胶囊；matchParentSize 拿到行高后再 fillMaxHeight，
         // 避免列表无界高度约束下 fillMaxHeight 退化成内容高度（按钮只剩一条小条）
         TabletDeletePill(

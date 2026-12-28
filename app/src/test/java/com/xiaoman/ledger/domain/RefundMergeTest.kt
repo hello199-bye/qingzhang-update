@@ -40,6 +40,8 @@ class RefundMergeTest {
         val kept = merged.transactions.single()
         assertEquals(75L, RefundMerge.netExpenseAmount(kept, merged.adjustments))
         assertEquals("美团外卖 · 午餐 · 已退款 ¥1.25", RefundMerge.noteWithRefund(kept.note, 125L))
+        assertEquals("已退款 ¥1.25", RefundMerge.refundTagText(125L))
+        assertEquals("已退款 ¥1.25 · 2 笔", RefundMerge.refundTagText(125L, 2))
 
         val totals = LedgerMath.sumTotals(merged.transactions, merged.adjustments)
         assertEquals(75L, totals.expense)
@@ -109,6 +111,31 @@ class RefundMergeTest {
         val unlinkedAll = RefundMerge.unlink(twice, "exp")!!
         assertEquals(setOf("exp", "inc", "inc2", "inc3"), unlinkedAll.transactions.map { it.id }.toSet())
         assertTrue(unlinkedAll.adjustments.isEmpty())
+    }
+
+    @Test
+    fun trimmingExpenseAmountUnlinksExcessRefundsAndRestoresIncomes() {
+        val second = income.copy(id = "inc2", amount = 75, date = "2026-12-03", note = "美团外卖 部分退款")
+        val data = base.copy(transactions = listOf(expense, income, second))
+        val merged = RefundMerge.link(data, "exp", "inc", now = 1_000L)!!
+        val both = RefundMerge.link(merged, "exp", "inc2", now = 2_000L)!!
+        assertEquals(200L, RefundMerge.linkedRefundAmount(both.adjustments))
+
+        // 金额调到 150：取消最新关联的 75，保留较早的 125，收入 inc2 还原
+        val fitted = RefundMerge.fitExpenseRefunds(both, "exp", 150L)
+        assertEquals(125L, RefundMerge.linkedRefundAmount(fitted.adjustments))
+        assertEquals(setOf("exp", "inc2"), fitted.transactions.map { it.id }.toSet())
+        // 支出金额改为 150 后，净额 = 150 - 125 = 25
+        val fittedExpense = fitted.transactions.first { it.id == "exp" }.copy(amount = 150L)
+        assertEquals(25L, RefundMerge.netExpenseAmount(fittedExpense, fitted.adjustments))
+
+        // 金额调到 50：两笔都超出，全部取消并还原两笔收入
+        val none = RefundMerge.fitExpenseRefunds(both, "exp", 50L)
+        assertTrue(none.adjustments.isEmpty())
+        assertEquals(setOf("exp", "inc", "inc2"), none.transactions.map { it.id }.toSet())
+
+        // 未超额时原样返回（同一对象）
+        assertTrue(RefundMerge.fitExpenseRefunds(both, "exp", 300L) === both)
     }
 
     @Test
@@ -221,5 +248,57 @@ class RefundMergeTest {
         }
         assertEquals(2, data.adjustments.size)
         assertEquals(0L, LedgerMath.sumTotals(data.transactions, data.adjustments).expense)
+    }
+
+    @Test
+    fun reimportIgnoresIncomesAlreadyLinkedAsRefund() {
+        val rows = listOf(
+            wechatHeader,
+            listOf("2026-12-01 12:30:00", "商户消费", "美团外卖", "午餐", "支出", "¥20.00", "零钱", "支付成功", "R1", ""),
+            listOf("2026-12-03 09:00:00", "退款", "美团外卖", "退款", "收入", "¥12.50", "零钱", "已存入零钱", "R2", ""),
+        )
+        val parsed = BillImport.parseRows(rows)!!
+        val build = BillImport.build(
+            parsed,
+            LedgerData(accounts = accounts, categories = categories),
+            BillImport.DEFAULT_RULES,
+            baseTime = 1_000L,
+        )
+        val cand = build.suspectedRefunds.single()
+        var merged = LedgerData(
+            accounts = accounts + build.newAccounts,
+            categories = categories + build.newCategories,
+            transactions = build.transactions,
+        )
+        merged = RefundMerge.link(merged, cand.expenseId, cand.incomeId, now = 1_000L)!!
+        assertEquals(1, merged.adjustments.size)
+
+        // 再次导入同一份账单：已合并的退款收入也必须被判为重复，不能重新导入或再次提示合并
+        val again = BillImport.build(parsed, merged, BillImport.DEFAULT_RULES, baseTime = 2_000L)
+        assertTrue(again.transactions.isEmpty())
+        assertEquals(2, again.duplicates)
+        assertTrue(again.suspectedRefunds.isEmpty())
+
+        // 没有 externalId 的账单行按指纹同样去重（退款收入在账本里已关联、不在 transactions 中）
+        val parsedNoId = parsed.copy(rows = parsed.rows.map { if (it.type == "income") it.copy(externalId = null) else it })
+        val buildNoId = BillImport.build(
+            parsedNoId,
+            LedgerData(accounts = accounts, categories = categories),
+            BillImport.DEFAULT_RULES,
+            baseTime = 4_000L,
+        )
+        val candNoId = buildNoId.suspectedRefunds.single()
+        val mergedNoId = RefundMerge.link(
+            LedgerData(
+                accounts = accounts + buildNoId.newAccounts,
+                categories = categories + buildNoId.newCategories,
+                transactions = buildNoId.transactions,
+            ),
+            candNoId.expenseId, candNoId.incomeId, now = 4_000L,
+        )!!
+        val againNoId = BillImport.build(parsedNoId, mergedNoId, BillImport.DEFAULT_RULES, baseTime = 5_000L)
+        assertTrue(againNoId.transactions.isEmpty())
+        assertEquals(2, againNoId.duplicates)
+        assertTrue(againNoId.suspectedRefunds.isEmpty())
     }
 }
