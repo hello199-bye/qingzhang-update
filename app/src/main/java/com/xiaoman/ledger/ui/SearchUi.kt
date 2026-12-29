@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -151,48 +153,74 @@ internal fun AppleSearchField(
     }
 }
 
-/** 分组搜索结果：组标题小号灰字，纯白卡片内每条结果高亮命中关键词 */
-@Composable
-internal fun SearchResultsList(
+/**
+ * 分组搜索结果扁平化为 LazyColumn 的独立条目：组标题一行，组内每笔流水各自一行（带 key 与 contentType），
+ * 只组合屏幕附近的命中行，关键词较宽时不再一次性排版几十上百行。视觉仍保持「组标题 + 圆角白卡分组」。
+ */
+internal fun LazyListScope.searchResultItems(
     sections: List<SearchSection>,
     keyword: String,
     categoriesById: Map<String, Category>,
     accountsById: Map<String, Account>,
     onEdit: (Transaction) -> Unit,
-    modifier: Modifier = Modifier,
     adjustmentsByTx: Map<String, List<Adjustment>> = emptyMap(),
+    horizontalPadding: Dp = QzSpacing.Page,
+    keyPrefix: String = "search",
 ) {
-    val c = Qz.colors
-    Column(modifier.fillMaxWidth()) {
-        sections.forEach { section ->
+    sections.forEachIndexed { sectionIndex, section ->
+        item(key = "$keyPrefix-$sectionIndex-head", contentType = "search-header") {
+            val c = Qz.colors
             Text(
                 section.title,
                 color = AppleStyle.ink2(c.dark),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding)
+                    .padding(start = 4.dp, top = 12.dp, bottom = 6.dp),
             )
-            QzCard(
-                shape = RoundedCornerShape(14.dp),
-                color = AppleStyle.card(c.dark),
-                contentPadding = PaddingValues(vertical = 4.dp),
+        }
+        val lastIndex = section.transactions.lastIndex
+        itemsIndexed(
+            items = section.transactions,
+            key = { idx, tx -> "$keyPrefix-$sectionIndex-$idx-${tx.id}" },
+            contentType = { _, _ -> "search-row" },
+        ) { idx, tx ->
+            val c = Qz.colors
+            // 与 QzCard 一致：浅色 14dp，深色跟随卡片大圆角
+            val radius = if (c.dark) QzSpacing.cardRadius else 14.dp
+            val shape = when {
+                lastIndex == 0 -> RoundedCornerShape(radius)
+                idx == 0 -> RoundedCornerShape(topStart = radius, topEnd = radius)
+                idx == lastIndex -> RoundedCornerShape(bottomStart = radius, bottomEnd = radius)
+                else -> RoundedCornerShape(0.dp)
+            }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding)
+                    .clip(shape)
+                    .background(AppleStyle.card(c.dark))
+                    .padding(
+                        top = if (idx == 0) 4.dp else 0.dp,
+                        bottom = if (idx == lastIndex) 4.dp else 0.dp,
+                    ),
             ) {
-                section.transactions.forEachIndexed { idx, tx ->
-                    SearchHitRow(
-                        tx = tx,
-                        keyword = keyword,
-                        category = tx.categoryId?.let { categoriesById[it] }
-                            ?: tx.splits?.firstOrNull()?.categoryId?.let { categoriesById[it] },
-                        accountsById = accountsById,
-                        adjustments = adjustmentsByTx[tx.id].orEmpty(),
-                        onClick = { onEdit(tx) },
+                SearchHitRow(
+                    tx = tx,
+                    keyword = keyword,
+                    category = tx.categoryId?.let { categoriesById[it] }
+                        ?: tx.splits?.firstOrNull()?.categoryId?.let { categoriesById[it] },
+                    accountsById = accountsById,
+                    adjustments = adjustmentsByTx[tx.id].orEmpty(),
+                    onClick = { onEdit(tx) },
+                )
+                if (idx != lastIndex) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(start = 52.dp, end = 12.dp)
+                            .height(1.dp).background(AppleStyle.line(c.dark)),
                     )
-                    if (idx != section.transactions.lastIndex) {
-                        Box(
-                            Modifier.fillMaxWidth().padding(start = 52.dp, end = 12.dp)
-                                .height(1.dp).background(AppleStyle.line(c.dark)),
-                        )
-                    }
                 }
             }
         }

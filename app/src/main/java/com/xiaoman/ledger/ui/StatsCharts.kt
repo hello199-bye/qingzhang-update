@@ -1,5 +1,7 @@
 package com.xiaoman.ledger.ui
 
+import android.os.SystemClock
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -121,6 +124,7 @@ internal fun ComboNetChart(points: List<Float>, month: String, modifier: Modifie
     val c = Qz.colors
     val haptic = LocalHapticFeedback.current
     val hapticsOn = LocalHapticsEnabled.current
+    val scrubHaptic = remember(haptic, hapticsOn) { ScrubHaptic(haptic, hapticsOn) }
     val lineColor = c.limeDeep
     val gridColor = if (c.dark) c.line else c.line
     val ringColor = c.surface
@@ -173,13 +177,13 @@ internal fun ComboNetChart(points: List<Float>, month: String, modifier: Modifie
                             scrubIdx = next
                             scrubX = off.x
                             scrubScope.launch { scrubAlpha.snapTo(1f) }
-                            if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scrubHaptic.start()
                         },
                         onHorizontalDrag = { change, _ ->
                             change.consume()
                             scrubX = change.position.x
                             val next = idxAt(change.position.x)
-                            if (next != scrubIdx && hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (next != scrubIdx) scrubHaptic.onStep()
                             scrubIdx = next
                         },
                         onDragEnd = {
@@ -321,6 +325,7 @@ internal fun TrendLineChart(
     val c = Qz.colors
     val haptic = LocalHapticFeedback.current
     val hapticsOn = LocalHapticsEnabled.current
+    val scrubHaptic = remember(haptic, hapticsOn) { ScrubHaptic(haptic, hapticsOn) }
     // 收支序列按账本 / 周期缓存：拖动查看（scrubIdx 变化）触发重组时不再逐笔重扫全量流水
     val series = remember(data.transactions, period, month, today, weekStart) {
         val labels: List<String>
@@ -430,13 +435,13 @@ internal fun TrendLineChart(
                             scrubIdx = next
                             scrubX = off.x
                             scrubScope.launch { scrubAlpha.snapTo(1f) }
-                            if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scrubHaptic.start()
                         },
                         onHorizontalDrag = { change, _ ->
                             change.consume()
                             scrubX = change.position.x
                             val next = idxAt(change.position.x)
-                            if (next != scrubIdx && hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (next != scrubIdx) scrubHaptic.onStep()
                             scrubIdx = next
                         },
                         onDragEnd = {
@@ -577,6 +582,7 @@ internal fun MonthlyBars(data: LedgerData, year: Int, highlightMonth: String) {
     val c = Qz.colors
     val haptic = LocalHapticFeedback.current
     val hapticsOn = LocalHapticsEnabled.current
+    val scrubHaptic = remember(haptic, hapticsOn) { ScrubHaptic(haptic, hapticsOn) }
     val series = remember(data, year) {
         // 单次遍历全年流水即得 12 个月收支，避免按月重复全量扫描
         LedgerMath.yearSeries(data, year).mapIndexed { index, (_, income, expense) -> Triple(index + 1, income, expense) }
@@ -629,12 +635,12 @@ internal fun MonthlyBars(data: LedgerData, year: Int, highlightMonth: String) {
                             val next = idxAt(off.x)
                             scrubIdx = next
                             scrubScope.launch { scrubAlpha.snapTo(1f) }
-                            if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scrubHaptic.start()
                         },
                         onHorizontalDrag = { change, _ ->
                             change.consume()
                             val next = idxAt(change.position.x)
-                            if (next != scrubIdx && hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (next != scrubIdx) scrubHaptic.onStep()
                             scrubIdx = next
                         },
                         onDragEnd = {
@@ -1004,5 +1010,30 @@ internal fun LegendDot(color: Color, label: String) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(5.dp))
         Text(label, color = Qz.colors.ink3, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
+}
+/** 图表拖动取数的触感节流：跨过数据点才触发，且两次至少间隔 45ms，快速横扫不会连发振动 */
+private class ScrubHaptic(
+    private val haptic: HapticFeedback,
+    private val enabled: Boolean,
+) {
+    private var lastAt = 0L
+
+    /** 按下开始取数：立即给一次触感 */
+    fun start() {
+        lastAt = 0L
+        fire()
+    }
+
+    /** 跨到下一个数据点 */
+    fun onStep() = fire()
+
+    private fun fire() {
+        if (!enabled) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastAt >= 45L) {
+            lastAt = now
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
     }
 }

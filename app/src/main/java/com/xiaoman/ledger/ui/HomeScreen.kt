@@ -649,14 +649,16 @@ fun HomeScreen(
                     if (searchSections.isEmpty()) {
                         emptyItem()
                     } else {
-                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                            SearchResultsList(
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                            searchResultItems(
                                 sections = searchSections,
                                 keyword = debouncedKeyword,
                                 categoriesById = categoriesById,
                                 accountsById = accountsById,
                                 onEdit = onEdit,
                                 adjustmentsByTx = adjustmentsByTx,
+                                horizontalPadding = 0.dp,
+                                keyPrefix = "tablet-search",
                             )
                         }
                     }
@@ -770,17 +772,16 @@ fun HomeScreen(
                     if (searchSections.isEmpty()) {
                         item(key = "empty-search") { emptyItem() }
                     } else {
-                        item(key = "search-results") {
-                            SearchResultsList(
-                                sections = searchSections,
-                                keyword = debouncedKeyword,
-                                categoriesById = categoriesById,
-                                accountsById = accountsById,
-                                onEdit = onEdit,
-                                modifier = Modifier.padding(horizontal = QzSpacing.Page),
-                                adjustmentsByTx = adjustmentsByTx,
-                            )
-                        }
+                        searchResultItems(
+                            sections = searchSections,
+                            keyword = debouncedKeyword,
+                            categoriesById = categoriesById,
+                            accountsById = accountsById,
+                            onEdit = onEdit,
+                            adjustmentsByTx = adjustmentsByTx,
+                            horizontalPadding = QzSpacing.Page,
+                            keyPrefix = "search",
+                        )
                     }
                 } else if (groups.isEmpty()) {
                     item(key = "empty") { emptyItem() }

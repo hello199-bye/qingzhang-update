@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -477,7 +478,9 @@ fun AppRoot(
                     else Modifier,
                 ),
         ) {
-            val wide = maxWidth >= 768.dp
+            // 平板 / 展开的折叠屏才进入宽屏布局：手机横屏宽度虽可到 800dp+，但短边不足 600dp，仍走手机布局
+            val tabletForm = LocalConfiguration.current.smallestScreenWidthDp >= 600
+            val wide = tabletForm && maxWidth >= 768.dp
             // 页底背景录进 ambientBackdrop：卡片、弹层、悬浮控件按底部任务栏同款材质采样它做模糊 + 折射
             // （qzAmbient：浅色手机与平板均为白色偏浅灰纯色底；深色为近黑底 + 低透明度光晕）
             CompositionLocalProvider(LocalWideLayout provides wide) {
@@ -486,27 +489,30 @@ fun AppRoot(
             // 第二参 tabData 是该页自己的账本快照：当前页直读最新 data，隐藏页用延后同步的快照
             val tabContent: @Composable (QzTab, LedgerData) -> Unit = { currentTab, tabData ->
                 when (currentTab) {
-                    QzTab.Home -> HomeScreen(
-                        data = tabData,
-                        profileName = profileName,
-                        profileAvatar = profileAvatar,
-                        month = homeMonth,
-                        onMonthChange = { homeMonth = it },
-                        onEditProfile = { overlay = QzOverlay.ProfileEdit },
-                        onAdd = { preset -> sharedHero.clear(); overlay = QzOverlay.TxEditor(null, preset) },
-                        onEdit = { tx -> overlay = QzOverlay.TxEditor(tx, tx.type) },
-                        onDelete = { tx ->
-                            undoSnapshot = vm.deleteTransactionWithUndo(tx.id)
-                            rootHaptic(QzHaptic.Heavy)
-                        },
-                        onOpenBudget = { overlay = QzOverlay.Page(QzPage.Budgets) },
-                        onLinkRefund = { expenseId, incomeId -> vm.linkRefund(expenseId, incomeId) },
-                        onUnlinkRefund = { expenseId -> vm.unlinkRefund(expenseId) },
-                        recentSearches = recentSearches,
-                        onRecordSearch = ::recordRecentSearch,
-                        onClearRecentSearches = ::clearRecentSearches,
-                        modifier = Modifier.fillMaxSize().statusBarsPadding(),
-                    )
+                    QzTab.Home -> Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+                        HomeScreen(
+                            data = tabData,
+                            profileName = profileName,
+                            profileAvatar = profileAvatar,
+                            month = homeMonth,
+                            onMonthChange = { homeMonth = it },
+                            onEditProfile = { overlay = QzOverlay.ProfileEdit },
+                            onAdd = { preset -> sharedHero.clear(); overlay = QzOverlay.TxEditor(null, preset) },
+                            onEdit = { tx -> overlay = QzOverlay.TxEditor(tx, tx.type) },
+                            onDelete = { tx ->
+                                undoSnapshot = vm.deleteTransactionWithUndo(tx.id)
+                                rootHaptic(QzHaptic.Heavy)
+                            },
+                            onOpenBudget = { overlay = QzOverlay.Page(QzPage.Budgets) },
+                            onLinkRefund = { expenseId, incomeId -> vm.linkRefund(expenseId, incomeId) },
+                            onUnlinkRefund = { expenseId -> vm.unlinkRefund(expenseId) },
+                            recentSearches = recentSearches,
+                            onRecordSearch = ::recordRecentSearch,
+                            onClearRecentSearches = ::clearRecentSearches,
+                            // 手机横屏保持手机单列布局，限宽居中（宽屏平板 / 展开折叠屏走 1240dp）
+                            modifier = Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = if (wide) 1240.dp else 760.dp),
+                        )
+                    }
                     QzTab.Stats -> Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
                         StatsScreen(
                             data = tabData,
@@ -694,6 +700,8 @@ fun AppRoot(
                             ) {
                                 CompositionLocalProvider(
                                     LocalDockScroll provides if (visible) dockScroll else null,
+                                    // 隐藏页暂停呼吸浮动 / 骨架屏等常驻无限动画，把绘制帧让给当前页并省电
+                                    LocalMotionEnabled provides (motionEnabled && visible),
                                 ) {
                                     tabContent(t, feed)
                                 }

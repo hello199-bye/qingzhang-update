@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -510,6 +511,9 @@ internal class RailHighlight(
 
     private var startPosition = Offset.Zero
 
+    // 拖动中的高光位置直接写状态（绘制阶段读取），不再每帧启动协程排队 snapTo，避免高负载时慢半拍
+    private var dragPosition by mutableStateOf<Offset?>(null)
+
     private val shader = if (isRuntimeShaderSupported()) {
         RuntimeShader(
             """
@@ -537,7 +541,7 @@ half4 main(float2 coord) {
                     blendMode = BlendMode.Plus,
                 )
                 shader.apply {
-                    val position = position(size, positionAnimation.value)
+                    val position = position(size, dragPosition ?: positionAnimation.value)
                     setFloatUniform("size", size.width, size.height)
                     setColorUniform("color", Color.White.copy(0.15f * progress))
                     setFloatUniform("radius", size.minDimension * 1.5f)
@@ -561,29 +565,33 @@ half4 main(float2 coord) {
         drawContent()
     }
 
+    private fun settlePosition() {
+        val from = dragPosition ?: startPosition
+        animationScope.launch {
+            launch { pressProgressAnimation.animateTo(0f, pressProgressAnimationSpec) }
+            launch {
+                // 松手后从最后跟手的位置自然弹回起点
+                positionAnimation.snapTo(from)
+                dragPosition = null
+                positionAnimation.animateTo(startPosition, positionAnimationSpec)
+            }
+        }
+    }
+
     val gestureModifier: Modifier = Modifier.pointerInput(animationScope) {
         inspectRailDragGestures(
             onDragStart = { down ->
                 startPosition = down.position
+                dragPosition = startPosition
                 animationScope.launch {
                     launch { pressProgressAnimation.animateTo(1f, pressProgressAnimationSpec) }
                     launch { positionAnimation.snapTo(startPosition) }
                 }
             },
-            onDragEnd = {
-                animationScope.launch {
-                    launch { pressProgressAnimation.animateTo(0f, pressProgressAnimationSpec) }
-                    launch { positionAnimation.animateTo(startPosition, positionAnimationSpec) }
-                }
-            },
-            onDragCancel = {
-                animationScope.launch {
-                    launch { pressProgressAnimation.animateTo(0f, pressProgressAnimationSpec) }
-                    launch { positionAnimation.animateTo(startPosition, positionAnimationSpec) }
-                }
-            },
+            onDragEnd = { settlePosition() },
+            onDragCancel = { settlePosition() },
         ) { change, _ ->
-            animationScope.launch { positionAnimation.snapTo(change.position) }
+            dragPosition = change.position
         }
     }
 }
