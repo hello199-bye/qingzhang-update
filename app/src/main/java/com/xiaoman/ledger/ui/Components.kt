@@ -70,6 +70,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -215,6 +216,7 @@ fun LimePillButton(
     )
     Box(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .graphicsLayer { scaleX = enableScale; scaleY = enableScale }
             .height(height)
             .clip(RoundedCornerShape(50))
@@ -245,6 +247,7 @@ fun InkPillButton(
     val fg = if (c.dark) c.limeInk else QzFixed.Lime
     Box(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .height(height)
             .clip(RoundedCornerShape(50))
             .background(if (enabled) bg else bg.copy(alpha = 0.4f))

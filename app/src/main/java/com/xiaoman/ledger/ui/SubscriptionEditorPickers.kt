@@ -154,7 +154,7 @@ internal fun SeDateRow(
 internal fun SeDateTrigger(valueISO: String, expanded: Boolean, onClick: () -> Unit) {
     val c = Qz.colors
     Row(
-        modifier = Modifier.height(34.dp).clip(RoundedCornerShape(50))
+        modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50))
             .background(if (c.dark) c.surface2 else c.inset)
             .hapticClick(onClick = onClick)
             .padding(horizontal = 12.dp),
@@ -179,10 +179,15 @@ internal fun SeDateTrigger(valueISO: String, expanded: Boolean, onClick: () -> U
 internal fun SeCalNavBtn(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
     val c = Qz.colors
     Box(
-        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.surface2).hapticClick(onClick = onClick),
+        modifier = Modifier.size(48.dp).hapticClick(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = c.ink2, modifier = Modifier.size(16.dp))
+        Box(
+            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.surface2),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = contentDescription, tint = c.ink2, modifier = Modifier.size(16.dp))
+        }
     }
 }
 
@@ -374,13 +379,19 @@ internal fun SeDateCalendar(
 internal fun StepperBtn(icon: ImageVector, enabled: Boolean, contentDescription: String, onClick: () -> Unit) {
     val c = Qz.colors
     Box(
-        modifier = Modifier.size(27.dp).clip(CircleShape)
-            .background(if (c.dark) c.surface else Color.White)
-            .then(if (enabled) Modifier.hapticClick(onClick = onClick) else Modifier)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.35f },
+        modifier = Modifier
+            .size(48.dp)
+            .then(if (enabled) Modifier.hapticClick(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = c.ink2, modifier = Modifier.size(14.dp))
+        Box(
+            modifier = Modifier.size(27.dp).clip(CircleShape)
+                .background(if (c.dark) c.surface else Color.White)
+                .graphicsLayer { alpha = if (enabled) 1f else 0.35f },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = contentDescription, tint = c.ink2, modifier = Modifier.size(14.dp))
+        }
     }
 }
 
@@ -432,7 +443,7 @@ internal fun TimeColumn(
         options.forEach { value ->
             val active = value == selected
             Box(
-                modifier = Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(10.dp))
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
                     .background(if (active) c.lime.copy(alpha = 0.22f) else Color.Transparent)
                     .hapticClick { onPick(value) },
                 contentAlignment = Alignment.Center,
@@ -473,10 +484,16 @@ fun StepButton(label: String, onClick: () -> Unit) {
     val c = Qz.colors
     Box(
         Modifier
-            .size(32.dp)
-            .clip(CircleShape)
-            .background(if (c.dark) c.insetDeep else c.surface2)
+            .size(48.dp)
             .hapticClick(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+    ) {
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(if (c.dark) c.insetDeep else c.surface2),
+            contentAlignment = Alignment.Center,
+        ) { Text(label, color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+    }
 }

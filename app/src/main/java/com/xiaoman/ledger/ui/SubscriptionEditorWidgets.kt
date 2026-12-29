@@ -222,7 +222,7 @@ internal fun SeHint(text: String, warn: Boolean = false) {
 internal fun SeChip(text: String, open: Boolean, onClick: () -> Unit) {
     val c = Qz.colors
     Row(
-        modifier = Modifier.height(34.dp).clip(RoundedCornerShape(50))
+        modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50))
             .background(c.surface)
             .border(1.dp, if (open) c.lime else c.line, RoundedCornerShape(50))
             .hapticClick(onClick = onClick)

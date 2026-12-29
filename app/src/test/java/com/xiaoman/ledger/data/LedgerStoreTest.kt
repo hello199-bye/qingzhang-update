@@ -117,4 +117,50 @@ class LedgerStoreTest {
             dir.deleteRecursively()
         }
     }
+    @Test
+    fun saveIn_keepsPeriodicHistoryThrottledToEvery30Minutes() {
+        val dir = tempDir()
+        try {
+            val t0 = 1_800_000_000_000L
+            fun dataWith(amount: Long) = createDefaultData().copy(budgets = listOf(Budget("cat_food", amount)))
+            LedgerStore.saveIn(dir, dataWith(100L), now = t0)
+            // 第一次保存没有上一版，不产生历史备份
+            val hd = File(dir, "backups")
+            assertEquals(0, hd.listFiles()?.size ?: 0)
+            // 30 分钟内再次保存：上一版留一份历史
+            LedgerStore.saveIn(dir, dataWith(200L), now = t0 + 60_000L)
+            assertEquals(1, hd.listFiles()?.size ?: 0)
+            // 距上一份不到 30 分钟：不再新增
+            LedgerStore.saveIn(dir, dataWith(300L), now = t0 + 120_000L)
+            assertEquals(1, hd.listFiles()?.size ?: 0)
+            // 超过 30 分钟：再留一份
+            LedgerStore.saveIn(dir, dataWith(400L), now = t0 + 31 * 60_000L)
+            val files = hd.listFiles()!!.sortedBy { it.name }
+            assertEquals(2, files.size)
+            // 历史保存的是各自保存前的上一版
+            assertEquals(100L, LedgerStore.decode(files[0].readText())!!.budgets.first().amount)
+            assertEquals(300L, LedgerStore.decode(files[1].readText())!!.budgets.first().amount)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun historySnapshots_keepAtMostSevenNewest() {
+        val dir = tempDir()
+        try {
+            val t0 = 1_800_000_000_000L
+            for (i in 0 until 9) {
+                val raw = LedgerStore.encode(createDefaultData().copy(budgets = listOf(Budget("cat_food", (i + 1) * 100L))))
+                LedgerStore.snapshotIn(dir, raw, "", t0 + i * 60_000L)
+            }
+            val files = File(dir, "backups").listFiles { f -> f.name.startsWith("ledger.history-") && f.name.endsWith(".json") }!!
+                .sortedBy { it.name }
+            assertEquals(7, files.size)
+            assertEquals(300L, LedgerStore.decode(files.first().readText())!!.budgets.first().amount)
+            assertEquals(900L, LedgerStore.decode(files.last().readText())!!.budgets.first().amount)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

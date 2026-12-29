@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1000,7 +1001,7 @@ internal fun InsightHeroCard(
                 Box(
                     Modifier
                         .weight(1f)
-                        .height(38.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (c.dark) c.surface2 else c.surface)
                         .then(if (c.dark) Modifier else Modifier.border(1.dp, c.line, RoundedCornerShape(14.dp)))

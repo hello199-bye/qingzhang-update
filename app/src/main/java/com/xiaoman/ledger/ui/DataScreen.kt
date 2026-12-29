@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.TableChart
@@ -50,6 +51,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -117,6 +119,12 @@ fun DataScreen(vm: LedgerViewModel, onBack: () -> Unit, inSheet: Boolean = false
     var showRules by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var refundCandidates by remember { mutableStateOf<List<BillImport.RefundCandidate>>(emptyList()) }
+    var restoreTarget by remember { mutableStateOf<LedgerStore.BackupInfo?>(null) }
+    val backups by produceState(initialValue = emptyList<LedgerStore.BackupInfo>(), vm, data) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { vm.localBackups() }.getOrDefault(emptyList())
+        }
+    }
     val scope = rememberCoroutineScope()
     val feedback = LocalMotionFeedback.current
 
@@ -151,6 +159,12 @@ fun DataScreen(vm: LedgerViewModel, onBack: () -> Unit, inSheet: Boolean = false
 
     val exportCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) exportTo(uri, vm::exportCsv, "CSV 账单已导出")
+    }
+    val exportDetailedLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) exportTo(uri, vm::exportDetailedCsv, "增强 CSV 已导出")
+    }
+    val exportMonthlyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) exportTo(uri, vm::exportMonthlyCsv, "月度汇总已导出")
     }
     val exportJsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) exportTo(uri, vm::exportJson, "备份已导出")
@@ -272,6 +286,30 @@ fun DataScreen(vm: LedgerViewModel, onBack: () -> Unit, inSheet: Boolean = false
                 )
                 MenuDivider()
                 DataActionRow(
+                    icon = Icons.Rounded.TableChart,
+                    iconBg = c.tileBg,
+                    tint = c.tileInk,
+                    title = "导出增强 CSV（含退款净额）",
+                    subtitle = "在原字段后追加退款报销标记、已退金额与净额，适合对账分析",
+                    onClick = {
+                        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                        exportDetailedLauncher.launch("青账明细-$stamp.csv")
+                    },
+                )
+                MenuDivider()
+                DataActionRow(
+                    icon = Icons.Rounded.TableChart,
+                    iconBg = c.tileBg,
+                    tint = c.tileInk,
+                    title = "导出月度汇总 CSV",
+                    subtitle = "按月份汇总收入、净支出、结余、笔数与已退报销金额",
+                    onClick = {
+                        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                        exportMonthlyLauncher.launch("青账月度汇总-$stamp.csv")
+                    },
+                )
+                MenuDivider()
+                DataActionRow(
                     icon = Icons.Rounded.FileUpload,
                     iconBg = c.tileBg,
                     tint = c.tileInk,
@@ -320,6 +358,44 @@ fun DataScreen(vm: LedgerViewModel, onBack: () -> Unit, inSheet: Boolean = false
                     title = "账单分类规则",
                     subtitle = "${billRules.size} 条规则 · 导入账单时按关键词匹配分类",
                     onClick = { showRules = true },
+                )
+            }
+
+            SectionLabel("本地自动备份")
+            QzCard(contentPadding = PaddingValues(vertical = 4.dp)) {
+                if (backups.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(
+                            horizontal = if (wide) QzSpacing.CardPadding else 14.dp,
+                            vertical = 12.dp,
+                        ),
+                    ) {
+                        Text("暂无历史备份", color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "编辑后约每 30 分钟自动保留一份，清空 / 覆盖 / 恢复前也会先存一份，最多保留 7 份；仅保存在本机。",
+                            color = c.ink3, fontSize = 11.5.sp, lineHeight = 16.sp,
+                        )
+                    }
+                } else {
+                    backups.forEachIndexed { index, item ->
+                        if (index > 0) MenuDivider()
+                        DataActionRow(
+                            icon = Icons.Rounded.History,
+                            iconBg = c.tileBg,
+                            tint = c.tileInk,
+                            title = SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(item.savedAt)),
+                            subtitle = "流水 ${item.transactions} 笔 · 账户 ${item.accounts} 个 · 退款/报销 ${item.adjustments} 条 · 点击恢复",
+                            onClick = { restoreTarget = item },
+                        )
+                    }
+                }
+            }
+            if (backups.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "编辑后约每 30 分钟自动保留一份，清空 / 覆盖 / 恢复前也会先存一份，最多保留 7 份；仅保存在本机。",
+                    color = c.ink3, fontSize = 11.sp, lineHeight = 17.sp,
                 )
             }
 
@@ -452,6 +528,20 @@ fun DataScreen(vm: LedgerViewModel, onBack: () -> Unit, inSheet: Boolean = false
                 refundCandidates = refundCandidates.filterNot { it.key == cand.key }
             },
             onDismiss = { refundCandidates = emptyList() },
+        )
+    }
+
+    restoreTarget?.let { target ->
+        ConfirmDialog(
+            title = "恢复本地备份？",
+            message = "将把账本恢复到 ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(target.savedAt))} 的版本（流水 ${target.transactions} 笔 · 账户 ${target.accounts} 个）。恢复前会把当前账本也存一份到本地备份，后续可再切回。",
+            confirmText = "恢复",
+            onConfirm = {
+                restoreTarget = null
+                if (vm.restoreLocalBackup(target)) feedback.success("已恢复到所选备份")
+                else feedback.error("该备份已损坏或不存在")
+            },
+            onDismiss = { restoreTarget = null },
         )
     }
 

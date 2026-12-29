@@ -9,6 +9,12 @@ import com.xiaoman.ledger.data.Transaction
 object CsvIo {
     val HEADERS = listOf("日期", "类型", "金额", "分类", "账户", "转入账户", "备注")
 
+    /** 增强 CSV：保留原字段，追加退款/报销标记、已退报销金额、净额，便于对账与透视 */
+    val DETAILED_HEADERS = HEADERS + listOf("退款报销", "已退报销金额", "净额")
+
+    /** 月度汇总 CSV：每月收支、结余与已退报销金额 */
+    val MONTHLY_HEADERS = listOf("月份", "收入", "支出", "净结余", "笔数", "已退报销金额")
+
     private val TYPE_LABEL = mapOf("expense" to "支出", "income" to "收入", "transfer" to "转账")
     private val LABEL_TO_TYPE = mapOf(
         "支出" to "expense", "收入" to "income", "转账" to "transfer",
@@ -64,6 +70,88 @@ object CsvIo {
                 defuse(tx.note),
             )
             lines.add(row.joinToString(",") { escapeCell(it) })
+        }
+        return "\uFEFF" + lines.joinToString("\r\n") + "\r\n"
+    }
+
+    private fun money(cents: Long): String = String.format(java.util.Locale.US, "%.2f", cents / 100.0)
+
+    /**
+     * 增强导出（只导出，不用于导入）：
+     * - 原导出字段 + 退款报销标记（退 / 报 / 退/报；已关联的退款收入行标记「已关联退款」）
+     * - 已退报销金额（支出实际冲减额）+ 净额（支出为扣除退款报销后的净额，其余为原金额）
+     * 公式注入防抖与引号转义与基础导出一致。
+     */
+    fun exportDetailed(data: LedgerData): String {
+        val categories = data.categories.associateBy { it.id }
+        val accounts = data.accounts.associateBy { it.id }
+        val adjByTx = LedgerMath.groupAdjustments(data.adjustments)
+        val existingIds = data.transactions.mapTo(HashSet()) { it.id }
+        val linkedIncomes = data.adjustments.mapNotNull { it.linkedTransaction }
+            .filter { it.id.isNotBlank() && it.id !in existingIds }
+        val linkedIds = linkedIncomes.mapTo(HashSet()) { it.id }
+        val sorted = (data.transactions + linkedIncomes).sortedWith(compareBy({ it.date }, { it.createdAt }))
+        val lines = ArrayList<String>()
+        lines.add(DETAILED_HEADERS.joinToString(","))
+        for (tx in sorted) {
+            val adj = adjByTx[tx.id].orEmpty()
+            val offset = if (tx.type == "expense") LedgerMath.receivedOffset(adj).coerceAtMost(tx.amount) else 0L
+            val badge = when {
+                tx.type == "expense" -> RefundMerge.adjustBadge(adj)
+                tx.id in linkedIds -> "已关联退款"
+                else -> ""
+            }
+            val net = if (tx.type == "expense") LedgerMath.netAmount(tx, adj) else tx.amount
+            val row = listOf(
+                tx.date,
+                TYPE_LABEL[tx.type] ?: "支出",
+                money(tx.amount),
+                defuse(tx.categoryId?.let { categories[it]?.name } ?: ""),
+                defuse(accounts[tx.accountId]?.name ?: ""),
+                defuse(tx.toAccountId?.let { accounts[it]?.name } ?: ""),
+                defuse(tx.note),
+                badge,
+                if (offset > 0) money(offset) else "",
+                money(net),
+            )
+            lines.add(row.joinToString(",") { escapeCell(it) })
+        }
+        return "\uFEFF" + lines.joinToString("\r\n") + "\r\n"
+    }
+
+    /** 月度汇总导出：按月份升序，支出按扣除退款报销后的净额统计，收入仅统计独立收入流水 */
+    fun exportMonthlySummary(data: LedgerData): String {
+        val adjByTx = LedgerMath.groupAdjustments(data.adjustments)
+        val months = data.transactions.map { Dates.monthOf(it.date) }
+            .filter { it.length == 7 }
+            .distinct()
+            .sorted()
+        val lines = ArrayList<String>()
+        lines.add(MONTHLY_HEADERS.joinToString(","))
+        for (month in months) {
+            val txs = data.transactions.filter { Dates.monthOf(it.date) == month }
+            var income = 0L
+            var expense = 0L
+            var offsetTotal = 0L
+            for (tx in txs) {
+                when (tx.type) {
+                    "income" -> income += tx.amount
+                    "expense" -> {
+                        val adj = adjByTx[tx.id].orEmpty()
+                        expense += LedgerMath.netAmount(tx, adj)
+                        offsetTotal += LedgerMath.receivedOffset(adj).coerceAtMost(tx.amount)
+                    }
+                }
+            }
+            val row = listOf(
+                month,
+                money(income),
+                money(expense),
+                money(income - expense),
+                txs.size.toString(),
+                money(offsetTotal),
+            )
+            lines.add(row.joinToString(","))
         }
         return "\uFEFF" + lines.joinToString("\r\n") + "\r\n"
     }

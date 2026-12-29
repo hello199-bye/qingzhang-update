@@ -135,7 +135,7 @@ internal fun AppleSearchField(
         if (value.isNotEmpty()) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .hapticClick(onClick = onClear),
                 contentAlignment = Alignment.Center,

@@ -212,7 +212,7 @@ private fun AuthPage(
                 if (onBack != null) {
                     Box(
                         Modifier
-                            .size(38.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(if (c.dark) c.insetDeep else c.surface2)
                             .hapticClick(onClick = onBack),
@@ -269,7 +269,7 @@ private fun AuthPage(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 Modifier
-                                    .size(30.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .hapticClick { switchMode("login") },
                                 contentAlignment = Alignment.Center,
@@ -633,7 +633,7 @@ private fun AuthEyeButton(visible: Boolean, onClick: () -> Unit) {
     val c = Qz.colors
     Box(
         Modifier
-            .size(34.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .hapticClick(onClick = onClick),
         contentAlignment = Alignment.Center,

@@ -51,7 +51,7 @@ object QzFixed {
  * 统一设计规范 token（4/8 步进，手机与平板共用同一套密度）：
  * - 页面左右边距 16、卡片间距 12、区块间距 16、卡内边距 16（大卡可到 20）
  * - 卡片圆角 18（小组件 12 / 胶囊 50）
- * - 主控件高 44、输入框 46、所有可点区域 ≥ 40
+ * - 主控件高 44、输入框 46、所有可点区域 ≥ 48（无障碍触控下限）
  */
 object QzSpacing {
     /** 列表底部留白：手机端给浮动 Dock 让位，平板端 Dock 在左侧，只需小留白 */
@@ -68,7 +68,7 @@ object QzSpacing {
     val SmallCardRadius = 12.dp
     val ControlHeight = 44.dp
     val FieldHeight = 46.dp
-    val MinTouch = 40.dp
+    val MinTouch = 48.dp
 
     val pageHorizontal: Dp
         @Composable get() = Page

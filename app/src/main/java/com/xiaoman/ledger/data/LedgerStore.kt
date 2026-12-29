@@ -24,6 +24,9 @@ object LedgerStore {
     private const val FILE_BASE = "ledger"
     private const val CORRUPT_PREFIX = "corrupt-"
     private const val MAX_CORRUPT_KEEP = 3
+    private const val HISTORY_DIR = "backups"
+    const val MAX_HISTORY_KEEP = 7
+    private const val HISTORY_MIN_INTERVAL_MS = 30 * 60 * 1000L
 
     /** 存储作用域：空串 = 本机账本；账号 id = 该账号独立的账本文件（ledger_<id>.json） */
     private fun baseName(scope: String): String {
@@ -32,6 +35,16 @@ object LedgerStore {
     }
 
     private fun corruptPrefix(scope: String): String = "${baseName(scope)}.$CORRUPT_PREFIX"
+
+    /** 一份本地历史备份的概要（列表展示与恢复用） */
+    data class BackupInfo(
+        val file: java.io.File,
+        val savedAt: Long,
+        val transactions: Int,
+        val accounts: Int,
+        val adjustments: Int,
+        val sizeBytes: Long,
+    )
 
     /** 读取账本的详细结果：区分"没有文件 / 正常 / 从备份恢复 / 彻底损坏" */
     sealed interface LoadResult {
@@ -78,7 +91,76 @@ object LedgerStore {
      * 原子写：先写临时文件再改名，避免写到一半被杀进程导致账本损坏。
      * 覆盖前把上一份看起来完整的账本轮换为 `.bak`，作为损坏时的恢复底。
      */
-    fun save(context: Context, data: LedgerData, scope: String = "") = saveIn(context.filesDir, data, scope)
+    fun save(context: Context, data: LedgerData, scope: String = "", now: Long = System.currentTimeMillis()) =
+        saveIn(context.filesDir, data, scope, now)
+
+    /** 立即把当前数据存成一份历史备份（清空 / 覆盖 / 手动恢复前调用），超过上限自动清理最旧的 */
+    fun snapshot(context: Context, data: LedgerData, scope: String = "") =
+        snapshotIn(context.filesDir, encode(data), scope, System.currentTimeMillis())
+
+    /** 当前作用域的本地历史备份（从新到旧），损坏读不出的文件自动跳过 */
+    fun listBackups(context: Context, scope: String = ""): List<BackupInfo> =
+        historyFiles(context.filesDir, scope).mapNotNull { f ->
+            val data = runCatching { decode(f.readText(Charsets.UTF_8)) }.getOrNull() ?: return@mapNotNull null
+            BackupInfo(
+                file = f,
+                savedAt = historyTime(f) ?: f.lastModified(),
+                transactions = data.transactions.size,
+                accounts = data.accounts.size,
+                adjustments = data.adjustments.size,
+                sizeBytes = f.length(),
+            )
+        }.sortedByDescending { it.savedAt }
+
+    /** 读取某一份本地历史备份；文件已丢失或内容损坏返回 null */
+    fun loadBackup(context: Context, file: java.io.File): LedgerData? =
+        runCatching { decode(file.readText(Charsets.UTF_8)) }.getOrNull()
+
+    private fun historyPrefix(scope: String): String = baseName(scope) + ".history-"
+
+    private fun historyFiles(dir: java.io.File, scope: String): List<java.io.File> {
+        val prefix = historyPrefix(scope)
+        return java.io.File(dir, HISTORY_DIR).listFiles { f ->
+            f.isFile && f.name.startsWith(prefix) && f.name.endsWith(".json")
+        }?.sortedByDescending { it.name } ?: emptyList()
+    }
+
+    private fun pruneHistory(dir: java.io.File, scope: String) {
+        historyFiles(dir, scope).drop(MAX_HISTORY_KEEP).forEach { runCatching { it.delete() } }
+    }
+
+    private fun historyTime(file: java.io.File): Long? {
+        val name = file.nameWithoutExtension
+        val idx = name.lastIndexOf(".history-")
+        if (idx < 0) return null
+        val stamp = name.substring(idx + ".history-".length).take(19)
+        return runCatching {
+            java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.US).parse(stamp)?.time
+        }.getOrNull()
+    }
+
+    internal fun snapshotIn(dir: java.io.File, raw: String, scope: String, now: Long) {
+        if (!looksLikeJson(raw)) return
+        runCatching {
+            val hd = java.io.File(dir, HISTORY_DIR)
+            if (!hd.exists() && !hd.mkdirs()) return
+            val base = baseName(scope)
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.US).format(java.util.Date(now))
+            var target = java.io.File(hd, "$base.history-$stamp.json")
+            var n = 1
+            while (target.exists()) {
+                target = java.io.File(hd, "$base.history-$stamp-$n.json")
+                n++
+            }
+            val tmp = java.io.File(hd, "$base.history.tmp")
+            tmp.writeText(raw, Charsets.UTF_8)
+            if (!tmp.renameTo(target)) {
+                target.writeText(raw, Charsets.UTF_8)
+                tmp.delete()
+            }
+            pruneHistory(dir, scope)
+        }
+    }
 
     /** 损坏时留存的坏账本文件（按时间从新到旧），最多保留 [MAX_CORRUPT_KEEP] 份 */
     fun corruptBackups(context: Context, scope: String = ""): List<java.io.File> {
@@ -119,7 +201,7 @@ object LedgerStore {
         }.getOrDefault(false)
     }
 
-    internal fun saveIn(dir: java.io.File, data: LedgerData, scope: String = "") {
+    internal fun saveIn(dir: java.io.File, data: LedgerData, scope: String = "", now: Long = System.currentTimeMillis()) {
         val raw = encode(data)
         val base = baseName(scope)
         val file = java.io.File(dir, "$base.json")
@@ -130,6 +212,12 @@ object LedgerStore {
         if (file.exists()) {
             val previous = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
             if (previous != null && looksLikeJson(previous)) {
+                // 多版本本地备份：距上一份历史快照超过 30 分钟才留一份，最多保留 7 份
+                val newest = historyFiles(dir, scope).firstOrNull()
+                val newestAt = newest?.let { historyTime(it) ?: it.lastModified() } ?: 0L
+                if (newest == null || now - newestAt >= HISTORY_MIN_INTERVAL_MS) {
+                    snapshotIn(dir, previous, scope, now)
+                }
                 runCatching {
                     val bakTmp = java.io.File(dir, "$base.json.bak.tmp")
                     bakTmp.writeText(previous, Charsets.UTF_8)
@@ -313,6 +401,8 @@ object LedgerStore {
 class AppPrefs(context: Context) {
     private val sp = context.applicationContext
         .getSharedPreferences("qingzhang_prefs", Context.MODE_PRIVATE)
+    /** AI API Key 等敏感凭证单独加密存到 qingzhang_secure（已排除系统备份） */
+    private val secure = SecurePrefs(context)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; isLenient = true }
 
     var themePreference: String
@@ -442,13 +532,33 @@ class AppPrefs(context: Context) {
         ).apply()
 
     var aiConfig: AiConfig
-        get() = try {
-            val raw = sp.getString("ai_config", null)
-            if (raw.isNullOrBlank()) AiConfig() else json.decodeFromString(AiConfig.serializer(), raw)
-        } catch (_: Throwable) {
-            AiConfig()
+        get() {
+            val stored = try {
+                val raw = sp.getString("ai_config", null)
+                if (raw.isNullOrBlank()) AiConfig() else json.decodeFromString(AiConfig.serializer(), raw)
+            } catch (_: Throwable) {
+                AiConfig()
+            }
+            val securedKey = secure.getString(SECURE_KEY_AI).orEmpty()
+            if (securedKey.isNotEmpty()) return stored.copy(apiKey = securedKey)
+            if (stored.apiKey.isNotBlank()) {
+                // 旧版本把 API Key 明文存在 qingzhang_prefs：迁移进加密存储并清除明文
+                secure.putString(SECURE_KEY_AI, stored.apiKey)
+                val cleaned = stored.copy(apiKey = "")
+                sp.edit().putString("ai_config", json.encodeToString(AiConfig.serializer(), cleaned)).apply()
+                return stored
+            }
+            return stored.copy(apiKey = "")
         }
-        set(value) = sp.edit().putString("ai_config", json.encodeToString(AiConfig.serializer(), value)).apply()
+        set(value) {
+            // apiKey 不落普通偏好，只加密存到 secure prefs
+            sp.edit().putString("ai_config", json.encodeToString(AiConfig.serializer(), value.copy(apiKey = ""))).apply()
+            secure.putString(SECURE_KEY_AI, value.apiKey)
+        }
+
+    private companion object {
+        const val SECURE_KEY_AI = "ai_api_key"
+    }
 
     /** 最近搜索（最多 5 条，新记录置顶去重），仅属于搜索功能自身的本机历史 */
     var recentSearches: List<String>

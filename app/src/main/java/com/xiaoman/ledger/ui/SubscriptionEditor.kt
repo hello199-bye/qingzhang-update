@@ -705,7 +705,7 @@ fun SubscriptionEditorScreen(
                             if (query.isNotEmpty()) {
                                 Spacer(Modifier.width(8.dp))
                                 Box(
-                                    Modifier.size(24.dp).clip(CircleShape)
+                                    Modifier.size(44.dp).clip(CircleShape)
                                         .background(if (c.dark) c.insetDeep else c.insetDeep)
                                         .hapticClick { query = "" },
                                     contentAlignment = Alignment.Center,
@@ -848,7 +848,7 @@ fun SubscriptionEditorScreen(
                                 }
                                 Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().height(40.dp)
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                         .hapticClick { runCatching { uriHandler.openUri(appStoreSearchUrl) } }
                                         .padding(horizontal = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,

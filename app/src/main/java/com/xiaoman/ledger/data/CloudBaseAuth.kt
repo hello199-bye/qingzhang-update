@@ -336,13 +336,28 @@ data class CloudSession(
 class CloudSessionStore(context: Context) {
     private val sp = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    /** 登录令牌用 Keystore 加密后单独保存，不再明文写进 qingzhang_cloud_auth */
+    private val secure = SecurePrefs(context)
 
     fun session(): CloudSession? {
-        val refresh = sp.getString(KEY_REFRESH, null).orEmpty()
+        var refresh = secure.getString(SECURE_KEY_REFRESH).orEmpty()
+        var access = secure.getString(SECURE_KEY_ACCESS).orEmpty()
+        // 旧版本明文令牌迁移：读到后立刻加密保存并清除明文
+        if (refresh.isBlank()) {
+            val legacyRefresh = sp.getString(KEY_REFRESH, null).orEmpty()
+            val legacyAccess = sp.getString(KEY_ACCESS, null).orEmpty()
+            if (legacyRefresh.isNotBlank()) {
+                secure.putString(SECURE_KEY_REFRESH, legacyRefresh)
+                secure.putString(SECURE_KEY_ACCESS, legacyAccess)
+                refresh = legacyRefresh
+                access = legacyAccess
+            }
+            sp.edit().remove(KEY_ACCESS).remove(KEY_REFRESH).apply()
+        }
         val email = sp.getString(KEY_EMAIL, null).orEmpty()
         if (refresh.isBlank() || email.isBlank()) return null
         return CloudSession(
-            accessToken = sp.getString(KEY_ACCESS, null).orEmpty(),
+            accessToken = access,
             refreshToken = refresh,
             expiresAt = sp.getLong(KEY_EXPIRES, 0L),
             userId = sp.getString(KEY_USER_ID, null).orEmpty(),
@@ -351,9 +366,11 @@ class CloudSessionStore(context: Context) {
     }
 
     fun save(session: CloudSession) {
+        secure.putString(SECURE_KEY_ACCESS, session.accessToken)
+        secure.putString(SECURE_KEY_REFRESH, session.refreshToken)
         sp.edit()
-            .putString(KEY_ACCESS, session.accessToken)
-            .putString(KEY_REFRESH, session.refreshToken)
+            .remove(KEY_ACCESS)
+            .remove(KEY_REFRESH)
             .putLong(KEY_EXPIRES, session.expiresAt)
             .putString(KEY_USER_ID, session.userId)
             .putString(KEY_EMAIL, session.email)
@@ -361,6 +378,8 @@ class CloudSessionStore(context: Context) {
     }
 
     fun clear() {
+        secure.remove(SECURE_KEY_ACCESS)
+        secure.remove(SECURE_KEY_REFRESH)
         sp.edit()
             .remove(KEY_ACCESS)
             .remove(KEY_REFRESH)
@@ -392,6 +411,8 @@ class CloudSessionStore(context: Context) {
         const val PREFS_NAME = "qingzhang_cloud_auth"
         const val KEY_ACCESS = "access_token"
         const val KEY_REFRESH = "refresh_token"
+        const val SECURE_KEY_ACCESS = "cloud_access_token"
+        const val SECURE_KEY_REFRESH = "cloud_refresh_token"
         const val KEY_EXPIRES = "access_expires_at"
         const val KEY_USER_ID = "user_id"
         const val KEY_EMAIL = "user_email"

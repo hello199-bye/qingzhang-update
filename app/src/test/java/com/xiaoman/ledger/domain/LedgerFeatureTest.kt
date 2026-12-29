@@ -261,4 +261,37 @@ class LedgerFeatureTest {
         assertTrue(LedgerMath.filterTransactions(data, data.transactions, "income", "36").isEmpty())
     }
 
+    @Test
+    fun detailedCsvAndMonthlySummaryIncludeRefundNet() {
+        val data = base.copy(
+            transactions = listOf(
+                tx("exp", "expense", 2_000, "2026-12-01", note = "午餐"),
+                tx("inc", "income", 1_250, "2026-12-02", categoryId = "salary", note = "退款"),
+                tx("salary", "income", 800_000, "2026-12-10", categoryId = "salary", note = "工资"),
+            ),
+        )
+        val merged = RefundMerge.link(data, "exp", "inc", now = 1_000L)!!
+        val detailed = CsvIo.exportDetailed(merged)
+        assertTrue(detailed.startsWith("\uFEFF日期,类型,金额,分类,账户,转入账户,备注,退款报销,已退报销金额,净额"))
+        assertTrue(detailed.contains("2026-12-01,支出,20.00,餐饮,微信,,午餐,退,12.50,7.50"))
+        assertTrue(detailed.contains("2026-12-02,收入,12.50,工资,微信,,退款,已关联退款,,12.50"))
+        assertTrue(detailed.contains("2026-12-10,收入,8000.00,工资,微信,,工资,,,8000.00"))
+        val monthly = CsvIo.exportMonthlySummary(merged)
+        assertTrue(monthly.startsWith("\uFEFF月份,收入,支出,净结余,笔数,已退报销金额"))
+        assertTrue(monthly.contains("2026-12,8000.00,7.50,7992.50,2,12.50"))
+    }
+
+    @Test
+    fun accountInUseChecksLinkedRefundIncomeAccount() {
+        val data = base.copy(
+            transactions = listOf(
+                tx("exp", "expense", 2_000, "2026-12-01", accountId = "a"),
+                tx("inc", "income", 1_250, "2026-12-02", categoryId = "salary", accountId = "b", note = "退款"),
+            ),
+        )
+        val merged = RefundMerge.link(data, "exp", "inc", now = 1_000L)!!
+        assertTrue(isAccountInUse(merged, "a"))
+        assertTrue(isAccountInUse(merged, "b"))
+        assertFalse(isAccountInUse(merged, "missing"))
+    }
 }

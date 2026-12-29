@@ -18,6 +18,7 @@ import com.xiaoman.ledger.domain.Ids
 import com.xiaoman.ledger.domain.LedgerMath
 import com.xiaoman.ledger.domain.NotifyPrefs
 import com.xiaoman.ledger.domain.RefundMerge
+import com.xiaoman.ledger.domain.isAccountInUse
 import com.xiaoman.ledger.notify.Reminders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -987,10 +988,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     // ---------------- 账户 ----------------
 
-    fun accountInUse(state: LedgerData, id: String): Boolean =
-        state.transactions.any { it.accountId == id || it.toAccountId == id } ||
-            state.recurring.any { it.accountId == id } ||
-            state.adjustments.any { it.accountId == id }
+    fun accountInUse(state: LedgerData, id: String): Boolean = isAccountInUse(state, id)
 
     fun saveAccount(account: Account) = update { state ->
         val list = state.accounts.toMutableList()
@@ -1137,9 +1135,36 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     // ---------------- 整库 ----------------
 
-    fun replaceAll(data: LedgerData) = update { _ -> data }
+    fun replaceAll(data: LedgerData) {
+        snapshotCurrent()
+        update { _ -> data }
+    }
 
-    fun resetAll() = update { _ -> createDefaultData() }
+    fun resetAll() {
+        snapshotCurrent()
+        update { _ -> createDefaultData() }
+    }
+
+    /** 把当前账本立即存一份本地历史备份（清空 / 覆盖 / 恢复前兜底，失败不影响主流程） */
+    private fun snapshotCurrent() {
+        val snapshot = _data.value
+        val scope = ledgerScope
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { LedgerStore.snapshot(appContext, snapshot, scope) }
+        }
+    }
+
+    /** 本地历史备份列表（从新到旧，最多 7 份） */
+    fun localBackups(): List<LedgerStore.BackupInfo> =
+        runCatching { LedgerStore.listBackups(appContext, ledgerScope) }.getOrDefault(emptyList())
+
+    /** 恢复到某份本地历史备份；恢复前会先把当前账本存一份，返回 false 表示备份文件已损坏/不存在 */
+    fun restoreLocalBackup(info: LedgerStore.BackupInfo): Boolean {
+        val restored = LedgerStore.loadBackup(appContext, info.file) ?: return false
+        snapshotCurrent()
+        update { _ -> restored }
+        return true
+    }
 
     fun exportJson(): String = LedgerStore.encode(_data.value)
 
@@ -1826,6 +1851,12 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun exportCsv(): String = CsvIo.export(_data.value)
 
+    /** 增强 CSV：在原字段后追加退款/报销标记、已退报销金额与净额 */
+    fun exportDetailedCsv(): String = CsvIo.exportDetailed(_data.value)
+
+    /** 月度汇总 CSV：每月收入、净支出、结余、笔数与已退报销金额 */
+    fun exportMonthlyCsv(): String = CsvIo.exportMonthlySummary(_data.value)
+
     fun applyCsvImport(result: CsvIo.CsvImportResult) = update { state ->
         state.copy(
             transactions = state.transactions + result.transactions,
@@ -1842,7 +1873,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    fun mergeIncoming(incoming: LedgerData) = update { state -> CsvIo.merge(state, incoming) }
+    fun mergeIncoming(incoming: LedgerData) {
+        snapshotCurrent()
+        update { state -> CsvIo.merge(state, incoming) }
+    }
 
     // ---------------- 偏好：触感 / 通知 / 规则 / 体检 ----------------
 

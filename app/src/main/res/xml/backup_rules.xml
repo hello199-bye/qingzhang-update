@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 及以下的自动备份规则：敏感凭证（加密偏好、云会话偏好）不进入系统云备份 -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="qingzhang_secure.xml" />
+    <exclude domain="sharedpref" path="qingzhang_cloud_auth.xml" />
+</full-backup-content>
