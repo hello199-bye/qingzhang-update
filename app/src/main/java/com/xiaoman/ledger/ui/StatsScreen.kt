@@ -430,9 +430,11 @@ fun StatsScreen(
     val leadBlocks: List<@Composable () -> Unit> = buildList {
         if (period == "month") {
             add { heroBlock(Modifier.padding(horizontal = QzSpacing.Page)) }
+            // 手机月视图：收支趋势紧跟洞察卡片，其下再放收支统计与记账活跃
+            add { Column(Modifier.padding(horizontal = QzSpacing.Page, vertical = 8.dp)) { comboBlock() } }
             add {
                 Column(
-                    modifier = Modifier.padding(start = QzSpacing.Page, end = QzSpacing.Page, top = 8.dp),
+                    modifier = Modifier.padding(start = QzSpacing.Page, end = QzSpacing.Page),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     sumHeroBlock()
@@ -447,9 +449,6 @@ fun StatsScreen(
         }
         if (period == "day" || period == "week") {
             add { Column(Modifier.padding(horizontal = QzSpacing.Page, vertical = 8.dp)) { trendBlock() } }
-        }
-        if (period == "month") {
-            add { Column(Modifier.padding(horizontal = QzSpacing.Page, vertical = 8.dp)) { comboBlock() } }
         }
     }
     val sideBlocks: List<@Composable () -> Unit> = buildList {
