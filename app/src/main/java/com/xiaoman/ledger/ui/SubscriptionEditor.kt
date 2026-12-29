@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,8 +40,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -48,7 +47,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -79,13 +77,16 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -166,6 +167,11 @@ fun SubscriptionEditorScreen(
     val searchBring = remember { BringIntoViewRequester() }
     val iconCache = remember { mutableStateMapOf<String, List<AppIconResult>>() }
     val today = remember { Dates.todayISO() }
+    // 日期浮层宽度自适应：小屏按屏幕宽度留边收窄，不会被屏幕边缘裁切
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+    val calendarWidth = remember(screenWidthDp) {
+        minOf(272.dp, (screenWidthDp - 24.dp).coerceAtLeast(200.dp))
+    }
 
     val expenseCategories = remember(data.categories) { data.categories.filter { it.type == "expense" } }
     val initialCategory = existing?.categoryId ?: "productivity"
@@ -176,7 +182,11 @@ fun SubscriptionEditorScreen(
 
     var name by rememberSaveable { mutableStateOf(existing?.name ?: "") }
     var planName by rememberSaveable { mutableStateOf(existing?.planName ?: "") }
-    var amountText by rememberSaveable { mutableStateOf(existing?.let { Money.centsToInput(it.amount) } ?: "") }
+    var amountField by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(existing?.let { Money.centsToInput(it.amount) } ?: ""))
+    }
+    val amountText = amountField.text
+    var amountFocused by remember { mutableStateOf(false) }
     var currency by rememberSaveable { mutableStateOf(existing?.currency ?: "CNY") }
     var cycle by rememberSaveable { mutableStateOf(existing?.cycle ?: "monthly") }
     var categoryId by rememberSaveable { mutableStateOf(initialCategory) }
@@ -204,6 +214,8 @@ fun SubscriptionEditorScreen(
         )
     }
     var note by rememberSaveable { mutableStateOf(existing?.note ?: "") }
+    // 名称为空或金额为 0 时保存置灰不可点，填好变黑
+    val canSave = name.trim().isNotEmpty() && (Money.parseAmountToCents(amountText) ?: 0L) > 0L
 
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<AppIconResult>>(emptyList()) }
@@ -414,34 +426,33 @@ fun SubscriptionEditorScreen(
         runCatching { searchFocus.requestFocus() }
     }
 
-    val leftPanelBg = if (c.dark) c.bg else Color(0xFFEEF0F3)
-    val panelDivider = c.line.copy(alpha = 0.85f)
+    val pageBg = sePageBg()
+    val panelDivider = seHairline()
     val deleteColor = if (c.dark) Color(0xFFE8927F) else Color(0xFFC0533F)
     val deleteBg = if (c.dark) Color(0x24E8927F) else Color(0x17C0533F)
     val deleteBorder = if (c.dark) Color(0x4DE8927F) else Color(0x40C0533F)
 
     // ---- 共用区块：手机单栏与平板双栏复用同一套状态与校验 ----
     val heroBlock: @Composable () -> Unit = {
-            // ---------- Hero：头像 / 名称 / 金额 / 币种与周期 ----------
-            // 平板双栏左栏更宽更高：头像、名称、金额同步放大一档，避免大屏里仍像手机尺寸
-            val heroShape = RoundedCornerShape(if (wide) 26.dp else 22.dp)
-            val nameFont = if (wide) 23.sp else 21.sp
-            val amountFont = if (wide) 38.sp else 34.sp
+            // ---------- Hero：头像 / 名称 / 金额 / 币种与周期（整体收小一号，苹果风黑灰 + 灰色小胶囊） ----------
+            val heroShape = RoundedCornerShape(if (wide) 22.dp else 20.dp)
+            val nameFont = if (wide) 19.sp else 18.sp
+            val amountFont = if (wide) 32.sp else 30.sp
             Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(if (wide) 100.dp else 86.dp)) {
+                    Box(Modifier.size(if (wide) 82.dp else 74.dp)) {
                         // 头像按钮：点击展开图标搜索
                         Box(
-                            modifier = Modifier.align(Alignment.Center).size(if (wide) 90.dp else 78.dp)
+                            modifier = Modifier.align(Alignment.Center).size(if (wide) 72.dp else 66.dp)
                                 .hapticClick { picker = null; searchOpen = true },
                         ) {
                             Box(
                                 Modifier.fillMaxSize()
                                     .sharedHeroEnter(hero, visible) { it.icon }
-                                    .shadow(if (wide) 12.dp else 10.dp, heroShape, clip = false)
+                                    .shadow(if (wide) 8.dp else 7.dp, heroShape, clip = false)
                                     .clip(heroShape)
                                     .background(
                                         Brush.linearGradient(
@@ -463,11 +474,11 @@ fun SubscriptionEditorScreen(
                                     )
                                 } else {
                                     val shown = if (iconKind == "emoji") trimmedIcon.ifEmpty { meta.emoji } else meta.emoji
-                                    Text(shown, fontSize = if (wide) 38.sp else 34.sp, color = Color.White)
+                                    Text(shown, fontSize = if (wide) 30.sp else 28.sp, color = Color.White)
                                 }
                             }
                             Box(
-                                Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(if (wide) 28.dp else 26.dp)
+                                Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp).size(if (wide) 23.dp else 22.dp)
                                     .shadow(2.dp, CircleShape, clip = false)
                                     .clip(CircleShape).background(Color.White)
                                     .border(1.dp, Color(0x1020211F), CircleShape),
@@ -477,7 +488,7 @@ fun SubscriptionEditorScreen(
                                     Icons.Rounded.Edit,
                                     contentDescription = null,
                                     tint = QzFixed.LimeInk,
-                                    modifier = Modifier.size(if (wide) 14.dp else 13.dp),
+                                    modifier = Modifier.size(if (wide) 12.dp else 11.dp),
                                 )
                             }
                         }
@@ -490,16 +501,16 @@ fun SubscriptionEditorScreen(
                     onValueChange = { name = it.take(40); error = "" },
                     modifier = Modifier
                         .sharedHeroEnter(hero, visible) { it.name }
-                        .padding(top = if (wide) 10.dp else 6.dp).widthIn(max = if (wide) 320.dp else 280.dp).fillMaxWidth().padding(horizontal = 4.dp),
+                        .padding(top = if (wide) 6.dp else 4.dp).widthIn(max = if (wide) 300.dp else 260.dp).fillMaxWidth().padding(horizontal = 4.dp),
                     singleLine = true,
                     textStyle = TextStyle(
-                        color = c.ink,
+                        color = seInk(),
                         fontSize = nameFont,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
-                        lineHeight = if (wide) 32.sp else 30.sp,
+                        lineHeight = if (wide) 26.sp else 24.sp,
                     ),
-                    cursorBrush = SolidColor(c.limeStrong),
+                    cursorBrush = SolidColor(seInk()),
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.Center) {
                             if (name.isEmpty()) {
@@ -516,47 +527,62 @@ fun SubscriptionEditorScreen(
                     },
                 )
 
-                // 金额
+                // 金额：未聚焦时显示灰色占位符 0.00；点进后隐藏占位符（光标不会压住 0）并自动全选
                 Row(
                     modifier = Modifier
                         .sharedHeroEnter(hero, visible) { it.amount }
-                        .padding(top = if (wide) 4.dp else 2.dp).widthIn(max = if (wide) 320.dp else 280.dp).fillMaxWidth(),
+                        .padding(top = if (wide) 2.dp else 0.dp).widthIn(max = if (wide) 300.dp else 260.dp).fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(Meta.currencySymbol(currency), color = c.ink2, fontSize = nameFont, fontWeight = FontWeight.SemiBold)
+                    Text(Meta.currencySymbol(currency), color = c.ink3, fontSize = nameFont, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(2.dp))
                     BasicTextField(
-                        value = amountText,
-                        onValueChange = { amountText = Money.normalizeAmountText(it); error = "" },
-                        // 空值时为灰色占位符与光标预留宽度；有输入后随长度收缩，避免「¥」与数字之间出现大空档
-                        modifier = Modifier.width(
-                            if (amountText.isEmpty()) {
-                                if (wide) 108.dp else 96.dp
+                        value = amountField,
+                        onValueChange = { next ->
+                            val normalized = Money.normalizeAmountText(next.text)
+                            amountField = if (normalized == next.text) {
+                                next
                             } else {
-                                (amountText.length * (if (wide) 23 else 21) + 10).coerceIn(26, if (wide) 250 else 220).dp
+                                TextFieldValue(normalized, TextRange(normalized.length))
+                            }
+                            error = ""
+                        },
+                        modifier = Modifier
+                            .width(
+                                if (amountText.isEmpty()) {
+                                    if (wide) 90.dp else 84.dp
+                                } else {
+                                    (amountText.length * (if (wide) 19 else 18) + 8).coerceIn(24, if (wide) 220 else 200).dp
+                                },
+                            )
+                            .onFocusChanged { state ->
+                                val gained = state.isFocused && !amountFocused
+                                amountFocused = state.isFocused
+                                if (gained) {
+                                    amountField = amountField.copy(selection = TextRange(0, amountField.text.length))
+                                }
                             },
-                        ),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                         textStyle = TextStyle(
-                            color = c.ink,
+                            color = seInk(),
                             fontSize = amountFont,
                             fontWeight = FontWeight.Bold,
-                            textAlign = if (amountText.isEmpty()) TextAlign.Start else TextAlign.Center,
-                            lineHeight = if (wide) 46.sp else 42.sp,
+                            textAlign = TextAlign.Start,
+                            lineHeight = if (wide) 38.sp else 36.sp,
                         ),
-                        cursorBrush = SolidColor(c.limeStrong),
+                        cursorBrush = SolidColor(seInk()),
                         decorationBox = { inner ->
                             Box(contentAlignment = Alignment.CenterStart) {
-                                if (amountText.isEmpty()) {
+                                if (amountText.isEmpty() && !amountFocused) {
                                     Text(
                                         "0.00",
-                                        color = c.ink3.copy(alpha = 0.45f),
+                                        color = c.ink3.copy(alpha = 0.55f),
                                         fontSize = amountFont,
                                         fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(start = 4.dp),
+                                        modifier = Modifier.padding(start = 1.dp),
                                     )
                                 }
                                 inner()
@@ -565,11 +591,11 @@ fun SubscriptionEditorScreen(
                     )
                 }
 
-                // 币种 / 周期 chip（选择菜单为浮层，不撑开页面高度）
-                Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.TopCenter) {
+                // 币种 / 周期小胶囊（选择菜单为浮层，不撑开页面高度）
+                Box(Modifier.fillMaxWidth().padding(top = 7.dp), contentAlignment = Alignment.TopCenter) {
                     Box {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             SeChip(
@@ -631,10 +657,10 @@ fun SubscriptionEditorScreen(
 
                 Text(
                     "按周期反复扣费，可以暂停或不再续费。",
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     color = c.ink3,
-                    fontSize = 11.5.sp,
-                    lineHeight = 16.sp,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
                     textAlign = TextAlign.Center,
                 )
             }
@@ -657,8 +683,8 @@ fun SubscriptionEditorScreen(
                     Column(Modifier.padding(top = 10.dp, bottom = 12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (c.dark) c.surface2 else c.inset)
-                                .border(1.dp, if (searchFocused) c.lime else c.line, RoundedCornerShape(12.dp))
+                                .background(seFillBg())
+                                .border(1.dp, if (searchFocused) seInk().copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(12.dp))
                                 .bringIntoViewRequester(searchBring)
                                 .padding(start = 12.dp, end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -675,7 +701,7 @@ fun SubscriptionEditorScreen(
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                                 textStyle = TextStyle(color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
-                                cursorBrush = SolidColor(c.limeStrong),
+                                cursorBrush = SolidColor(seInk()),
                                 decorationBox = { inner ->
                                     Box(contentAlignment = Alignment.CenterStart) {
                                         if (query.isEmpty()) {
@@ -694,7 +720,7 @@ fun SubscriptionEditorScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Box(
                                     Modifier.size(44.dp).clip(CircleShape)
-                                        .background(if (c.dark) c.insetDeep else c.insetDeep)
+                                        .background(seFillBg())
                                         .hapticClick { query = "" },
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -705,7 +731,7 @@ fun SubscriptionEditorScreen(
                                 Spacer(Modifier.width(8.dp))
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
-                                    color = c.limeDeep,
+                                    color = seInk(),
                                     strokeWidth = 2.dp,
                                     trackColor = c.line,
                                 )
@@ -717,8 +743,8 @@ fun SubscriptionEditorScreen(
                             val panelShape = RoundedCornerShape(14.dp)
                             Column(
                                 modifier = Modifier.fillMaxWidth().height(264.dp).clip(panelShape)
-                                    .background(if (c.dark) c.surface2 else c.surface)
-                                    .border(1.dp, c.line, panelShape),
+                                    .background(seCardBg())
+                                    .border(0.5.dp, seHairline(), panelShape),
                             ) {
                                 Box(Modifier.weight(1f).fillMaxWidth()) {
                                     when {
@@ -733,8 +759,8 @@ fun SubscriptionEditorScreen(
                                                 val selected = iconKind == "app" && icon == result.iconUrl
                                                 val rowBg by animateColorAsState(
                                                     targetValue = when {
-                                                        selected -> c.lime.copy(alpha = 0.13f)
-                                                        index == 0 -> c.lime.copy(alpha = 0.08f)
+                                                        selected -> seFillBg()
+                                                        index == 0 -> seFillBg().copy(alpha = 0.55f)
                                                         else -> Color.Transparent
                                                     },
                                                     animationSpec = tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
@@ -743,7 +769,7 @@ fun SubscriptionEditorScreen(
                                                 // 搜索结果错峰淡入上浮
                                                 StaggerItem(index) {
                                                 Row(
-                                                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                                                    modifier = Modifier.fillMaxWidth().height(52.dp)
                                                         .clip(RoundedCornerShape(10.dp)).background(rowBg)
                                                         .hapticClick { chooseApp(result) }
                                                         .padding(horizontal = 10.dp),
@@ -785,14 +811,14 @@ fun SubscriptionEditorScreen(
                                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                                             Spacer(Modifier.width(10.dp))
                                                             Box(
-                                                                Modifier.size(24.dp).clip(CircleShape).background(c.limeSoft),
+                                                                Modifier.size(22.dp).clip(CircleShape).background(seInk()),
                                                                 contentAlignment = Alignment.Center,
                                                             ) {
                                                                 Icon(
                                                                     Icons.Rounded.Check,
                                                                     contentDescription = "已选择",
-                                                                    tint = c.limeDeep,
-                                                                    modifier = Modifier.size(16.dp),
+                                                                    tint = if (c.dark) Color(0xFF1C1C1E) else Color.White,
+                                                                    modifier = Modifier.size(14.dp),
                                                                 )
                                                             }
                                                         }
@@ -844,7 +870,7 @@ fun SubscriptionEditorScreen(
                                 ) {
                                     Text(
                                         "在 App Store 中搜索「$panelTerm」…",
-                                        color = c.limeDeep,
+                                        color = seInk(),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
@@ -854,7 +880,7 @@ fun SubscriptionEditorScreen(
                                     Icon(
                                         Icons.Rounded.ChevronRight,
                                         contentDescription = null,
-                                        tint = c.limeDeep,
+                                        tint = seInk(),
                                         modifier = Modifier.size(14.dp),
                                     )
                                 }
@@ -870,160 +896,141 @@ fun SubscriptionEditorScreen(
         val previewShape = RoundedCornerShape(16.dp)
         val statusLabel = SUB_STATUS_OPTIONS.find { it.first == status }?.second ?: "自动续费"
         val amt = amountText.trim().trimEnd('.')
-        val amountPreview = Meta.currencySymbol(currency) + amt.ifEmpty { "0" }
+        val amountPreview = Meta.currencySymbol(currency) + amt.ifEmpty { "0.00" }
+        // 降低高度的紧凑预览卡：实时跟随名称、金额、分类、状态与卡片配色
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp)
+                .padding(top = 10.dp)
                 .clip(previewShape)
                 .background(Brush.linearGradient(listOf(to, from)))
                 .drawBehind {
                     drawRect(
                         Brush.radialGradient(
-                            colors = listOf(Color(0x33FFFFFF), Color.Transparent),
+                            colors = listOf(Color(0x29FFFFFF), Color.Transparent),
                             center = Offset(size.width * 0.86f, 0f),
                             radius = size.width * 0.9f,
                         ),
                     )
                 }
-                .padding(horizontal = 12.dp, vertical = 11.dp),
+                .padding(horizontal = 11.dp, vertical = 8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.94f)),
+                    Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.94f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     val trimmedIcon = icon.trim()
                     if (iconKind == "app" && trimmedIcon.startsWith("http")) {
                         RemoteImage(
                             url = trimmedIcon,
-                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
                             contentDescription = "卡片预览图标",
                             fallbackText = name.trim(),
                         )
                     } else {
                         val shown = if (iconKind == "emoji") trimmedIcon.ifEmpty { meta.emoji } else meta.emoji
-                        Text(shown, fontSize = 18.sp)
+                        Text(shown, fontSize = 14.sp)
                     }
                 }
-                Spacer(Modifier.width(9.dp))
+                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         name.trim().ifEmpty { "订阅名称" },
                         color = Color.White,
-                        fontSize = 13.5.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         "${meta.label} · $statusLabel",
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 10.sp,
+                        color = Color.White.copy(alpha = 0.76f),
+                        fontSize = 9.5.sp,
+                        lineHeight = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(amountPreview, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(Meta.cycleShort(cycle), color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp, maxLines = 1)
+                    Text(amountPreview, color = Color.White, fontSize = 16.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(Meta.cycleShort(cycle), color = Color.White.copy(alpha = 0.76f), fontSize = 9.5.sp, lineHeight = 12.sp, maxLines = 1)
                 }
             }
         }
     }
     val colorBlock: @Composable () -> Unit = {
-        // 平板左栏略放大色块；间距同步收紧，保证 8 个基础色在 720dp 宽弹层里仍能单行排下
-        val swatchSize = if (wide) 32.dp else 30.dp
-        val swatchGap = if (wide) 6.dp else 8.dp
-        Text(
-            "卡片颜色",
-            color = c.ink,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = 17.sp,
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(swatchGap),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                Modifier.size(swatchSize)
-                    .selectPop(colorKey == "auto", 1.12f)
-                    .then(seRingModifier(colorKey == "auto", pill = false))
-                    .clip(CircleShape)
-                    .background(if (c.dark) c.insetDeep else Color.White)
-                    .border(1.dp, if (colorKey == "auto") Color.Transparent else c.line, CircleShape)
-                    .hapticClick { colorKey = "auto" },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (colorKey == "auto") {
-                    Icon(Icons.Rounded.Check, contentDescription = "自动配色", tint = c.ink, modifier = Modifier.size(15.dp))
-                } else {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = "自动配色", tint = c.ink3, modifier = Modifier.size(13.dp))
+        // 圆点小一号；两行 7 等分格位对齐（第二行 5 个渐变 + 2 个空位）；选中加黑圈对勾
+        val dot = if (wide) 26.dp else 24.dp
+        val ink = seInk()
+        val checkTint = if (c.dark) Color(0xFF1C1C1E) else Color.White
+        Column(Modifier.fillMaxWidth()) {
+            Text(
+                "卡片颜色",
+                color = seInk(),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 17.sp,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp, start = 2.dp),
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    SeColorDot(
+                        selected = colorKey == "auto",
+                        dot = dot,
+                        onClick = { colorKey = "auto" },
+                        backgroundColor = seCardBg(),
+                        auto = true,
+                        checkTint = ink,
+                    )
                 }
-            }
-            SUB_COLOR_SWATCH_KEYS.forEach { key ->
-                val accent = parseHexColor(SubsBrand.palette("", key, "#4A8FF9").accent, c.ink)
-                Box(
-                    Modifier.size(swatchSize)
-                        .selectPop(colorKey == key, 1.12f)
-                        .then(seRingModifier(colorKey == key, pill = false))
-                        .clip(CircleShape)
-                        .background(accent)
-                        .hapticClick { colorKey = key },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (colorKey == key) {
-                        Icon(Icons.Rounded.Check, contentDescription = "已选颜色", tint = Color.White, modifier = Modifier.size(15.dp))
+                SUB_COLOR_SWATCH_KEYS.forEach { key ->
+                    val accent = parseHexColor(SubsBrand.palette("", key, "#4A8FF9").accent, c.ink)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        SeColorDot(
+                            selected = colorKey == key,
+                            dot = dot,
+                            onClick = { colorKey = key },
+                            backgroundColor = accent,
+                            checkTint = checkTint,
+                        )
                     }
                 }
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(swatchGap),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SUB_GRADIENT_SWATCH_KEYS.forEach { key ->
-                val p = SubsBrand.palette("", key, "#4A8FF9")
-                Box(
-                    Modifier.size(swatchSize)
-                        .selectPop(colorKey == key, 1.12f)
-                        .then(seRingModifier(colorKey == key, pill = false))
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SUB_GRADIENT_SWATCH_KEYS.forEach { key ->
+                    val p = SubsBrand.palette("", key, "#4A8FF9")
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        SeColorDot(
+                            selected = colorKey == key,
+                            dot = dot,
+                            onClick = { colorKey = key },
+                            gradient = Brush.linearGradient(
                                 listOf(
                                     parseHexColor(p.from, Color(0xFF33100F)),
                                     parseHexColor(p.to, Color(0xFF7A2A16)),
                                 ),
                             ),
+                            checkTint = checkTint,
                         )
-                        .hapticClick { colorKey = key },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (colorKey == key) {
-                        Icon(Icons.Rounded.Check, contentDescription = "已选渐变色", tint = Color.White, modifier = Modifier.size(15.dp))
                     }
                 }
+                repeat(7 - SUB_GRADIENT_SWATCH_KEYS.size) { Spacer(Modifier.weight(1f)) }
             }
-        }
-        if (brandLocked) {
-            Text(
-                "「${name.trim()}」是品牌订阅，卡片会自动使用品牌配色。",
-                color = c.ink3,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            if (brandLocked) {
+                Text(
+                    "「${name.trim()}」是品牌订阅，卡片会自动使用品牌配色。",
+                    color = c.ink3,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(top = 2.dp, start = 2.dp),
+                )
+            }
         }
     }
     val detailBlock: @Composable () -> Unit = {
-            // ---------- 详情 ----------
+            // ---------- 详情（纯白分组卡，行高收紧，控件右对齐成列） ----------
             SeKicker("详情")
             SeCard {
                 SeRow {
@@ -1031,15 +1038,15 @@ fun SubscriptionEditorScreen(
                     BasicTextField(
                         value = planName,
                         onValueChange = { planName = it.take(30) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).padding(start = 12.dp),
                         singleLine = true,
                         textStyle = TextStyle(
-                            color = c.ink,
+                            color = seInk(),
                             fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.End,
                         ),
-                        cursorBrush = SolidColor(c.limeStrong),
+                        cursorBrush = SolidColor(seInk()),
                         decorationBox = { inner ->
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                                 if (planName.isEmpty()) {
@@ -1055,7 +1062,8 @@ fun SubscriptionEditorScreen(
                 SeRow(Modifier.hapticClick { catOpen = !catOpen; picker = null }) {
                     SeLabel("分类")
                     Spacer(Modifier.weight(1f))
-                    Text("${meta.emoji} ${meta.label}", color = c.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                    Text("${meta.emoji} ${meta.label}", color = seInk(), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(2.dp))
                     Icon(
                         Icons.Rounded.KeyboardArrowDown,
                         contentDescription = null,
@@ -1065,22 +1073,18 @@ fun SubscriptionEditorScreen(
                 }
                 if (catOpen) {
                     FlowRow(
-                        modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 12.dp, bottom = 14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Meta.SUB_CATEGORIES.forEach { item ->
                             val active = categoryId == item.id
                             val chipBg by animateColorAsState(
-                                when {
-                                    active -> c.lime
-                                    c.dark -> c.insetDeep
-                                    else -> c.inset
-                                },
+                                if (active) seInk() else seFillBg(),
                                 tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
                             )
                             val chipFg by animateColorAsState(
-                                if (active) (if (c.dark) c.limeInk else Color.White) else c.ink2,
+                                if (active) (if (c.dark) Color(0xFF1C1C1E) else Color.White) else seInk(),
                                 tween(QzMotion.MicroMs, easing = QzMotion.EaseStandard),
                             )
                             Row(
@@ -1120,7 +1124,7 @@ fun SubscriptionEditorScreen(
                         ) {
                             Text(
                                 SUB_STATUS_OPTIONS.find { it.first == status }?.second ?: "自动续费",
-                                color = c.ink,
+                                color = seInk(),
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -1158,23 +1162,19 @@ fun SubscriptionEditorScreen(
                         picker = null
                         datePicker = if (datePicker == "start") null else "start"
                     },
+                    onDismiss = { datePicker = null },
                     onPick = {
                         startDate = it
                         error = ""
                         datePicker = null
                     },
+                    calendarWidth = calendarWidth,
                 )
                 SeDivider()
                 SeRow {
                     SeLabel("下次扣费日")
                     Spacer(Modifier.weight(1f))
-                    Box(
-                        Modifier.clip(RoundedCornerShape(50))
-                            .background(if (c.dark) c.surface2 else c.inset)
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                    ) {
-                        Text(Dates.longDate(nextDueISO), color = c.ink2, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                    SeTag(Dates.longDate(nextDueISO))
                 }
             }
     }
@@ -1185,59 +1185,29 @@ fun SubscriptionEditorScreen(
                 SeRow {
                     SeLabel("提前提醒")
                     Spacer(Modifier.weight(1f))
-                    Row(
-                        modifier = Modifier.clip(RoundedCornerShape(50))
-                            .background(if (c.dark) c.surface2 else c.inset)
-                            .padding(3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        StepperBtn(
-                            icon = Icons.Rounded.Remove,
-                            enabled = remindDays > 0,
-                            contentDescription = "减少提醒天数",
-                        ) { remindDays = (remindDays - 1).coerceAtLeast(0) }
-                        Text(
-                            if (remindDays == 0) "当天" else "$remindDays 天",
-                            modifier = Modifier.widthIn(min = 52.dp),
-                            color = c.ink,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                        )
-                        StepperBtn(
-                            icon = Icons.Rounded.Add,
-                            enabled = remindDays < 30,
-                            contentDescription = "增加提醒天数",
-                        ) { remindDays = (remindDays + 1).coerceAtMost(30) }
-                    }
+                    SeStepper(
+                        text = if (remindDays == 0) "当天" else "$remindDays 天",
+                        canDec = remindDays > 0,
+                        canInc = remindDays < 30,
+                        onDec = { remindDays = (remindDays - 1).coerceAtLeast(0) },
+                        onInc = { remindDays = (remindDays + 1).coerceAtMost(30) },
+                    )
                 }
                 SeDivider()
                 SeRow {
                     SeLabel("提醒时间")
                     Spacer(Modifier.weight(1f))
                     Box {
-                        Row(
-                            modifier = Modifier.clip(RoundedCornerShape(50))
-                                .background(if (c.dark) c.surface2 else c.inset)
-                                .hapticClick {
-                                    focusManager.clearFocus()
-                                    datePicker = null
-                                    picker = if (picker == "time") null else "time"
-                                    catOpen = false
-                                }
-                                .padding(start = 14.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(reminderTime, color = c.ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.width(3.dp))
-                            Icon(
-                                Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = c.ink3,
-                                modifier = Modifier.size(15.dp).graphicsLayer { rotationZ = if (picker == "time") 180f else 0f },
-                            )
-                        }
+                        SeTimeTrigger(
+                            time = reminderTime,
+                            open = picker == "time",
+                            onClick = {
+                                focusManager.clearFocus()
+                                datePicker = null
+                                picker = if (picker == "time") null else "time"
+                                catOpen = false
+                            },
+                        )
                         if (picker == "time") {
                             SePopup(align = SePopupAlign.End, onDismiss = { picker = null }) {
                                 SeTimeMenu(
@@ -1262,6 +1232,7 @@ fun SubscriptionEditorScreen(
                             endDateText = if (on) addYearsISO(startDate, 1) else ""
                             if (!on && datePicker == "end") datePicker = null
                         },
+                        modifier = Modifier.offset(x = 6.dp),
                     )
                 }
                 if (endDateText.isNotEmpty()) {
@@ -1276,11 +1247,13 @@ fun SubscriptionEditorScreen(
                             picker = null
                             datePicker = if (datePicker == "end") null else "end"
                         },
+                        onDismiss = { datePicker = null },
                         onPick = {
                             endDateText = it
                             error = ""
                             datePicker = null
                         },
+                        calendarWidth = calendarWidth,
                     )
                 }
             }
@@ -1310,7 +1283,7 @@ fun SubscriptionEditorScreen(
                     }
                 }
                 SeRow {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
                         SeLabel("自动记账")
                         Text(
                             hintText,
@@ -1329,15 +1302,22 @@ fun SubscriptionEditorScreen(
                             if (next && currency != "CNY") showError("外币订阅暂不支持自动记账")
                             else toggleAutoPost(next)
                         },
+                        modifier = Modifier.offset(x = 6.dp),
                     )
                 }
+                SeDivider()
                 SeRow {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
                         SeLabel("费用分摊")
                         Text("年付订阅按月摊入月度统计。", color = c.ink3, fontSize = 11.sp, lineHeight = 15.sp)
                     }
-                    QzSwitch(checked = amortize, onCheckedChange = { amortize = it })
+                    QzSwitch(
+                        checked = amortize,
+                        onCheckedChange = { amortize = it },
+                        modifier = Modifier.offset(x = 6.dp),
+                    )
                 }
+                SeDivider()
                 val accountsEmpty = data.accounts.isEmpty()
                 SeRow {
                     SeLabel("支付方式")
@@ -1354,13 +1334,13 @@ fun SubscriptionEditorScreen(
                                         catOpen = false
                                     },
                                 )
-                                .padding(start = 4.dp, top = 8.dp, bottom = 8.dp, end = 2.dp),
+                                .padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 if (accountsEmpty) "未设置账户"
                                 else data.accounts.find { it.id == accountId }?.name ?: "无",
-                                color = if (accountsEmpty) c.ink3 else c.ink,
+                                color = if (accountsEmpty) c.ink3 else seInk(),
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -1397,19 +1377,18 @@ fun SubscriptionEditorScreen(
             }
     }
     val noteBlock: @Composable () -> Unit = {
-            // ---------- 备注 ----------
+            // ---------- 备注（白色卡片内固定两行高度） ----------
             SeKicker("备注", Modifier.fillMaxWidth())
             SeCard {
                 BasicTextField(
                     value = note,
                     onValueChange = { note = it.take(80) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp).padding(top = 10.dp, bottom = 12.dp),
-                    minLines = 3,
-                    maxLines = 5,
-                    textStyle = TextStyle(color = c.ink, fontSize = 13.5.sp, lineHeight = 20.sp),
-                    cursorBrush = SolidColor(c.limeStrong),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(40.dp),
+                    maxLines = 2,
+                    textStyle = TextStyle(color = seInk(), fontSize = 13.5.sp, lineHeight = 20.sp),
+                    cursorBrush = SolidColor(seInk()),
                     decorationBox = { inner ->
-                        Box(Modifier.fillMaxWidth()) {
+                        Box(Modifier.fillMaxSize()) {
                             if (note.isEmpty()) {
                                 Text("写点什么，如账号、优惠、共享成员…", color = c.ink3, fontSize = 13.5.sp, lineHeight = 20.sp)
                             }
@@ -1435,18 +1414,18 @@ fun SubscriptionEditorScreen(
     }
     val guideToggle: @Composable (Modifier) -> Unit = { mod ->
         Row(
-            modifier = mod.heightIn(min = if (wide) 44.dp else 40.dp).clip(RoundedCornerShape(10.dp))
+            modifier = mod.heightIn(min = if (wide) 40.dp else 40.dp).clip(RoundedCornerShape(10.dp))
                 .hapticClick { guideOpen = !guideOpen }
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.Info, contentDescription = null, tint = c.ink2, modifier = Modifier.size(15.dp))
+            Icon(Icons.Rounded.Info, contentDescription = null, tint = seSubInk(), modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(6.dp))
-            Text("使用说明", color = c.ink2, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("使用说明", color = seSubInk(), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Icon(
                 Icons.Rounded.KeyboardArrowDown,
                 contentDescription = null,
-                tint = c.ink2,
+                tint = seSubInk(),
                 modifier = Modifier.size(15.dp).graphicsLayer { rotationZ = if (guideOpen) 180f else 0f },
             )
         }
@@ -1469,47 +1448,50 @@ fun SubscriptionEditorScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
-        // 顶栏：关闭圆钮 + 标题 + 保存胶囊
+    Column(Modifier.fillMaxSize().background(pageBg).imePadding()) {
+        // 顶栏：关闭圆钮 + 标题；平板双栏在右侧放保存胶囊，手机端保存固定底部完整露出
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = if (wide) 20.dp else 16.dp, end = if (wide) 20.dp else 16.dp, top = if (wide) 10.dp else 2.dp, bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = if (wide) 20.dp else 16.dp, end = if (wide) 20.dp else 16.dp, top = if (wide) 10.dp else 4.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircleIconButton(
                 icon = Icons.Rounded.Close,
                 contentDescription = "关闭",
                 onClick = onDismiss,
-                size = 38.dp,
-                iconSize = 18.dp,
-                bg = c.insetDeep,
+                size = 36.dp,
+                iconSize = 17.dp,
+                bg = seFillBg(),
             )
             Text(
                 if (existing == null) "添加订阅" else "编辑订阅",
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                color = c.ink,
+                color = seInk(),
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
             )
-            LimePillButton(
-                text = "保存",
-                onClick = { save(false) },
-                modifier = Modifier.widthIn(min = 64.dp),
-                height = 34.dp,
-                fontSize = 13,
-            )
+            if (wide) {
+                LimePillButton(
+                    text = "保存",
+                    onClick = { save(false) },
+                    enabled = canSave,
+                    modifier = Modifier.widthIn(min = 68.dp),
+                    height = 34.dp,
+                    fontSize = 13,
+                )
+            }
         }
         if (wide) {
-            // 平板双栏：左栏（微暖底色）头像 / 名称 / 金额 / 预览卡 / 卡片颜色 / 备注；
-            // 右栏 详情 / 提醒 / 设置 独立滚动，底部固定「使用说明 + 删除订阅」
-            Box(Modifier.fillMaxWidth().height(1.dp).background(panelDivider))
+            // 平板横屏双栏：左栏 头像 / 名称 / 金额 / 预览卡 / 卡片颜色 / 备注；
+            // 右栏 详情 / 提醒 / 设置 三组纯白卡，独立滚动，底部固定「使用说明 + 删除订阅」
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(panelDivider))
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 Column(
                     Modifier
                         .weight(0.43f)
                         .fillMaxHeight()
-                        .background(leftPanelBg)
+                        .background(pageBg)
                         .verticalScroll(leftScroll)
-                        .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 16.dp),
+                        .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     heroBlock()
@@ -1518,8 +1500,8 @@ fun SubscriptionEditorScreen(
                     colorBlock()
                     noteBlock()
                 }
-                Box(Modifier.width(1.dp).fillMaxHeight().background(panelDivider))
-                Column(Modifier.weight(0.57f).fillMaxHeight()) {
+                Box(Modifier.width(0.5.dp).fillMaxHeight().background(panelDivider))
+                Column(Modifier.weight(0.57f).fillMaxHeight().background(pageBg)) {
                     Column(
                         Modifier
                             .weight(1f)
@@ -1536,9 +1518,9 @@ fun SubscriptionEditorScreen(
                     if (guideOpen) {
                         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { guideLines() }
                     }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(panelDivider))
+                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(panelDivider))
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = if (wide) 16.dp else 12.dp, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         guideToggle(Modifier.weight(1f))
@@ -1550,31 +1532,49 @@ fun SubscriptionEditorScreen(
                 }
             }
         } else {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(scrollState)
-                    .padding(horizontal = 16.dp),
-            ) {
-                heroBlock()
-                if (searchOpen) searchBlock()
-                colorBlock()
-                detailBlock()
-                remindBlock()
-                settingsBlock()
-                noteBlock()
-                Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                    guideToggle(Modifier.fillMaxWidth())
-                    if (guideOpen) {
-                        Box(Modifier.padding(top = 2.dp)) { guideLines() }
+            // 手机（含平板竖屏）：单栏，预览卡在最上，字段依次堆叠，保存按钮固定底部
+            Column(Modifier.fillMaxWidth().weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 16.dp),
+                ) {
+                    previewCard()
+                    heroBlock()
+                    if (searchOpen) searchBlock()
+                    detailBlock()
+                    remindBlock()
+                    settingsBlock()
+                    colorBlock()
+                    noteBlock()
+                    Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                        guideToggle(Modifier.fillMaxWidth())
+                        if (guideOpen) {
+                            Box(Modifier.padding(top = 2.dp)) { guideLines() }
+                        }
+                    }
+                    if (existing != null) {
+                        Spacer(Modifier.height(6.dp))
+                        deleteBlock(Modifier.fillMaxWidth().height(46.dp))
+                    }
+                    Spacer(Modifier.height(18.dp))
+                }
+                // 底部固定保存栏：白底 + hairline 分隔，黑色胶囊整行宽，键盘弹起时跟随上移
+                Column(Modifier.fillMaxWidth().background(seCardBg()).navigationBarsPadding()) {
+                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(panelDivider))
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        LimePillButton(
+                            text = "保存",
+                            onClick = { save(false) },
+                            enabled = canSave,
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 48.dp,
+                            fontSize = 15,
+                        )
                     }
                 }
-                if (existing != null) {
-                    Spacer(Modifier.height(6.dp))
-                    deleteBlock(Modifier.fillMaxWidth().height(46.dp))
-                }
-                Spacer(Modifier.height(24.dp))
             }
         }
     }

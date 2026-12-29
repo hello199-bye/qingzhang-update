@@ -312,7 +312,8 @@ fun AppRoot(
 
         fun checkUpdateInline() {
             if (updateChecking) return
-            remoteUpdate?.let { showUpdatePrompt(it); return }
+            // 手动检查更新必须每次联网取最新 Release：不能直接用内存里缓存的旧版本（例如之前检测到的 329），
+            // 否则新版本 330 发布后再次检查仍只会弹出 329。
             val repo = AppUpdater.normalizeRepo(vm.prefs.updateRepo)
             if (repo == null) {
                 toast(appContext, "更新源未配置，暂时无法检查更新")
@@ -461,9 +462,10 @@ fun AppRoot(
                     else Modifier,
                 ),
         ) {
-            // 平板 / 展开的折叠屏才进入宽屏布局：手机横屏宽度虽可到 800dp+，但短边不足 600dp，仍走手机布局
+            // 平板 / 展开的折叠屏才进入宽屏布局：手机横屏宽度虽可到 800dp+，但短边不足 600dp，仍走手机布局；
+            // 平板竖屏（高大于宽）也回退到手机单列页面，只有横向宽屏才启用平板双栏与左侧胶囊栏
             val tabletForm = LocalConfiguration.current.smallestScreenWidthDp >= 600
-            val wide = tabletForm && maxWidth >= 768.dp
+            val wide = tabletForm && maxWidth >= 768.dp && maxWidth > maxHeight
             // 页底背景录进 ambientBackdrop：卡片、弹层、悬浮控件按底部任务栏同款材质采样它做模糊 + 折射
             // （qzAmbient：浅色手机与平板均为白色偏浅灰纯色底；深色为近黑底 + 低透明度光晕）
             CompositionLocalProvider(LocalWideLayout provides wide) {
@@ -735,8 +737,8 @@ fun AppRoot(
                     is QzOverlay.TxEditor -> QzPageSheet(
                         onDismiss = { overlay = null },
                         maxHeightFraction = 0.94f,
-                        // 平板居中弹层没有抓手圆点，不再留 26dp 拖拽带；手机端底部弹层保留
-                        showHandle = !wide,
+                        // 居中弹层（平板横屏 / 竖屏）没有抓手圆点，不再留拖拽带；仅手机底部弹层保留
+                        showHandle = !wide && maxWidth < 640.dp,
                         extraWide = wide,
                         // 平板按收紧后的表单内容估高，弹层不再固定 720 高；内容超出仍可在卡片内滚动
                         contentHeightDp = if (wide) 640.dp else null,
@@ -766,8 +768,9 @@ fun AppRoot(
                     is QzOverlay.SubEditor -> QzPageSheet(
                         onDismiss = { overlay = null },
                         maxHeightFraction = 0.94f,
-                        // 平板宽屏用双栏「编辑订阅」弹层：无抓手拖拽带、加宽到 extraWide、按双栏内容定高
-                        showHandle = !wide,
+                        // 平板横屏用双栏「编辑订阅」弹层：无抓手拖拽带、加宽到 extraWide、按双栏内容定高；
+                        // 手机竖屏底部弹层保留抓手，平板竖屏 / 手机横屏是居中卡片，不显示空白抓手带
+                        showHandle = !wide && maxWidth < 640.dp,
                         large = true,
                         extraWide = wide,
                         // 平板双栏内容信息量大，编辑订阅弹层比通用宽弹层再宽 80dp，左右两栏更从容（窄屏自动按窗口-80 收窄）

@@ -1,6 +1,5 @@
 package com.xiaoman.ledger.ui
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,16 +24,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,22 +39,49 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaoman.ledger.domain.Dates
-import kotlinx.coroutines.delay
+import java.util.Calendar
 
-// 订阅编辑页的日期 / 时间选择器
+// 订阅编辑页的日期 / 时间选择器（苹果风：浅灰小胶囊触发，纯白圆角浮层）
 
-/** 开始时间 / 结束日期行：标签 + 胶囊触发器，展开时在行下方就地展开应用内日历面板（对应原版 DateField） */
+internal data class SeCalCell(val iso: String, val day: Int, val inMonth: Boolean)
+
+/** 生成以周一为一周起点的 6×7 月历格子（含前后月的灰色补位日期） */
+internal fun buildSeCalendarRows(month: String): List<List<SeCalCell>> {
+    val y = month.take(4).toIntOrNull() ?: 2026
+    val m = month.substring(5, 7).toIntOrNull() ?: 1
+    val first = Calendar.getInstance().apply {
+        clear()
+        set(y, m - 1, 1)
+    }.timeInMillis
+    val leading = (Calendar.getInstance().apply { timeInMillis = first }.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    val probe = Calendar.getInstance()
+    val cells = ArrayList<SeCalCell>(42)
+    for (i in 0 until 42) {
+        probe.timeInMillis = first
+        probe.add(Calendar.DAY_OF_MONTH, i - leading)
+        val cy = probe.get(Calendar.YEAR)
+        val cm = probe.get(Calendar.MONTH) + 1
+        val cd = probe.get(Calendar.DAY_OF_MONTH)
+        cells.add(
+            SeCalCell(
+                iso = "%04d-%02d-%02d".format(cy, cm, cd),
+                day = cd,
+                inMonth = cy == y && cm == m,
+            ),
+        )
+    }
+    return cells.chunked(7)
+}
+
+/** 日期行：左侧标签，右侧浅灰小胶囊；点胶囊在下方弹出紧凑小月历浮层（空间不够自动上翻） */
 @Composable
 internal fun SeDateRow(
     label: String,
@@ -67,266 +89,165 @@ internal fun SeDateRow(
     today: String,
     expanded: Boolean,
     onToggle: () -> Unit,
+    onDismiss: () -> Unit,
     onPick: (String) -> Unit,
+    calendarWidth: Dp,
 ) {
-    Column(Modifier.fillMaxWidth()) {
-        SeRow {
-            SeLabel(label)
-            Spacer(Modifier.weight(1f))
+    SeRow {
+        SeLabel(label)
+        Spacer(Modifier.weight(1f))
+        Box {
             SeDateTrigger(valueISO = valueISO, expanded = expanded, onClick = onToggle)
-        }
-        if (expanded) {
-            SeDateCalendar(
-                valueISO = valueISO,
-                today = today,
-                onPick = onPick,
-                modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
-            )
+            if (expanded) {
+                SePopup(align = SePopupAlign.End, onDismiss = onDismiss) {
+                    SeCalendarPopup(
+                        valueISO = valueISO,
+                        today = today,
+                        onPick = onPick,
+                        width = calendarWidth,
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
 internal fun SeDateTrigger(valueISO: String, expanded: Boolean, onClick: () -> Unit) {
-    val c = Qz.colors
-    Row(
-        modifier = Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50))
-            .background(if (c.dark) c.surface2 else c.inset)
-            .hapticClick(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = c.ink3, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(Dates.shortDate(valueISO), color = c.ink2, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+    SePillSurface(open = expanded, onClick = onClick) {
+        Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = seSubInk(), modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(4.dp))
-        Text(Dates.weekdayOf(valueISO), color = c.ink3, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+        Text(Dates.shortDate(valueISO), color = seInk(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(4.dp))
+        Text(Dates.weekdayOf(valueISO), color = seSubInk(), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.width(2.dp))
+        Icon(
+            Icons.Rounded.KeyboardArrowDown,
+            contentDescription = null,
+            tint = seSubInk(),
+            modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+        )
+    }
+}
+
+@Composable
+internal fun SeTimeTrigger(time: String, open: Boolean, onClick: () -> Unit) {
+    SePillSurface(open = open, onClick = onClick) {
+        Text(time, color = seInk(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(3.dp))
         Icon(
             Icons.Rounded.KeyboardArrowDown,
             contentDescription = null,
-            tint = c.ink3,
-            modifier = Modifier.size(15.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+            tint = seSubInk(),
+            modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = if (open) 180f else 0f },
         )
     }
 }
 
+/** 紧凑小月历浮层：纯白圆角、轻阴影；选中日黑底白字，今天加小圆点，非本月灰色，底部「回到今天」 */
 @Composable
-internal fun SeCalNavBtn(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
-    val c = Qz.colors
-    Box(
-        modifier = Modifier.size(48.dp).hapticClick(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.surface2),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = contentDescription, tint = c.ink2, modifier = Modifier.size(16.dp))
-        }
-    }
-}
-
-@Composable
-internal fun RowScope.SeCalDay(day: Int, selected: Boolean, isToday: Boolean, onClick: () -> Unit) {
-    val c = Qz.colors
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        modifier = Modifier
-            .weight(1f)
-            .height(38.dp)
-            .then(
-                if (selected && !c.dark) {
-                    Modifier.shadow(6.dp, shape, clip = false, ambientColor = Color(0x1A000000), spotColor = Color(0x1F000000))
-                } else Modifier,
-            )
-            .clip(shape)
-            .background(if (selected) c.lime else Color.Transparent)
-            .then(if (isToday && !selected) Modifier.border(1.dp, c.limeStrong, shape) else Modifier)
-            .hapticClick(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            day.toString(),
-            color = when {
-                selected -> if (c.dark) c.limeInk else Color.White
-                isToday -> c.ink
-                else -> c.ink2
-            },
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-        )
-    }
-}
-
-/** 应用内日历面板（对应原版 DateField 的 .date-calendar）：点击日期即选中并收起，点「回到今天」选今天 */
-@Composable
-internal fun SeDateCalendar(
+internal fun SeCalendarPopup(
     valueISO: String,
     today: String,
     onPick: (String) -> Unit,
+    width: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val c = Qz.colors
-    var viewMonth by remember { mutableStateOf(valueISO.take(7)) }
-    var direction by remember { mutableIntStateOf(0) }
-    var move by remember { mutableIntStateOf(0) }
-    val appear = remember { Animatable(0f) }
-    val bring = remember { BringIntoViewRequester() }
-    LaunchedEffect(Unit) {
-        appear.animateTo(1f, tween(200, easing = SeEase))
-        delay(40)
-        bring.bringIntoView()
+    val ink = seInk()
+    val sub = seSubInk()
+    val hairline = seHairline()
+    val dark = Qz.colors.dark
+    var viewMonth by remember {
+        mutableStateOf(if (Dates.isValidISO(valueISO)) valueISO.take(7) else today.take(7))
     }
-    val shape = RoundedCornerShape(18.dp)
-    val year = viewMonth.take(4).toIntOrNull() ?: 2026
+    val rows = remember(viewMonth) { buildSeCalendarRows(viewMonth) }
+    val yearLabel = viewMonth.take(4)
     val monthNumber = viewMonth.substring(5, 7).toIntOrNull() ?: 1
-    val rows: List<List<Int?>> = remember(viewMonth) {
-        val cal = java.util.Calendar.getInstance().apply {
-            clear()
-            set(year, monthNumber - 1, 1)
-        }
-        val leading = (cal.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
-        val total = Dates.daysInMonth(year, monthNumber)
-        val cells = ArrayList<Int?>(42)
-        repeat(leading) { cells.add(null) }
-        for (d in 1..total) cells.add(d)
-        while (cells.size % 7 != 0) cells.add(null)
-        cells.chunked(7)
-    }
+    val shape = RoundedCornerShape(16.dp)
     Column(
-        modifier = modifier.fillMaxWidth()
-            .graphicsLayer {
-                val t = appear.value.coerceIn(0f, 1f)
-                alpha = t
-                scaleX = 0.992f + 0.008f * t
-                scaleY = 0.992f + 0.008f * t
-                translationY = -4.dp.toPx() * (1f - t)
-                transformOrigin = TransformOrigin(0.5f, 0f)
-            }
-            .bringIntoViewRequester(bring)
+        modifier = modifier
             .then(
-                if (c.dark) Modifier
-                else Modifier.shadow(12.dp, shape, clip = false, ambientColor = Color(0x1420211F), spotColor = Color(0x1A20211F)),
+                if (dark) Modifier
+                else Modifier.shadow(14.dp, shape, clip = false, ambientColor = Color(0x12000000), spotColor = Color(0x26000000)),
             )
+            .width(width)
             .clip(shape)
             .background(sePanelBg())
-            .border(1.dp, c.line, shape)
-            .padding(14.dp),
+            .border(0.5.dp, hairline, shape)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            SeCalNavBtn(Icons.Rounded.ChevronLeft, "上个月") {
-                direction = -1
-                viewMonth = Dates.addMonths(viewMonth, -1)
-                move++
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.size(30.dp).clip(CircleShape).hapticClick { viewMonth = Dates.addMonths(viewMonth, -1) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.ChevronLeft, contentDescription = "上个月", tint = ink, modifier = Modifier.size(18.dp))
             }
-            key(viewMonth) {
-                val bump = remember { Animatable(0f) }
-                LaunchedEffect(Unit) { bump.animateTo(1f, tween(220, easing = SeEase)) }
-                Text(
-                    "${year}年${monthNumber}月",
-                    color = c.ink,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.graphicsLayer {
-                        val t = bump.value.coerceIn(0f, 1f)
-                        alpha = t
-                        translationY = 3.dp.toPx() * (1f - t)
-                    },
-                )
+            Text(
+                "${yearLabel}年${monthNumber}月",
+                color = ink,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(94.dp),
+            )
+            Box(
+                Modifier.size(30.dp).clip(CircleShape).hapticClick { viewMonth = Dates.addMonths(viewMonth, 1) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.ChevronRight, contentDescription = "下个月", tint = ink, modifier = Modifier.size(18.dp))
             }
-            SeCalNavBtn(Icons.Rounded.ChevronRight, "下个月") {
-                direction = 1
-                viewMonth = Dates.addMonths(viewMonth, 1)
-                move++
-            }
+            Spacer(Modifier.weight(1f))
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Spacer(Modifier.height(2.dp))
+        Row(Modifier.fillMaxWidth()) {
             listOf("一", "二", "三", "四", "五", "六", "日").forEach { wd ->
-                Box(Modifier.weight(1f).height(26.dp), contentAlignment = Alignment.Center) {
-                    Text(wd, color = c.ink3, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Box(Modifier.weight(1f).height(22.dp), contentAlignment = Alignment.Center) {
+                    Text(wd, color = sub, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
-        key(move) {
-            val gridIn = remember { Animatable(0f) }
-            LaunchedEffect(Unit) { gridIn.animateTo(1f, tween(220, easing = SeEase)) }
-            Column(
-                modifier = Modifier.fillMaxWidth().graphicsLayer {
-                    val t = gridIn.value.coerceIn(0f, 1f)
-                    alpha = t
-                    translationX = when (direction) {
-                        1 -> 14.dp.toPx()
-                        -1 -> -14.dp.toPx()
-                        else -> 0f
-                    } * (1f - t)
-                },
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                rows.forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        row.forEach { day ->
-                            if (day == null) {
-                                Box(Modifier.weight(1f).height(38.dp))
-                            } else {
-                                val iso = "$viewMonth-${Dates.pad2(day)}"
-                                SeCalDay(
-                                    day = day,
-                                    selected = iso == valueISO,
-                                    isToday = iso == today,
-                                    onClick = { onPick(iso) },
-                                )
-                            }
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { cell ->
+                    val selected = cell.iso == valueISO
+                    val isToday = cell.iso == today
+                    Box(
+                        modifier = Modifier.weight(1f).height(34.dp).padding(1.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) ink else Color.Transparent)
+                            .hapticClick { onPick(cell.iso) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            cell.day.toString(),
+                            color = when {
+                                selected -> if (dark) Color(0xFF1C1C1E) else Color.White
+                                !cell.inMonth -> if (dark) Color(0xFF48484A) else Color(0xFFC7C7CC)
+                                else -> ink
+                            },
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selected || isToday) FontWeight.Bold else FontWeight.Medium,
+                        )
+                        if (isToday && !selected) {
+                            Box(
+                                Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(3.5.dp)
+                                    .clip(CircleShape).background(SeSystemRed),
+                            )
                         }
                     }
                 }
             }
         }
-        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(c.line))
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                "回到今天",
-                color = c.ink2,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).hapticClick { onPick(today) }.padding(horizontal = 4.dp, vertical = 4.dp),
-            )
-            Text(
-                "当前选择 ${Dates.shortDate(valueISO)} · ${Dates.weekdayOf(valueISO)}",
-                color = c.ink3,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-internal fun StepperBtn(icon: ImageVector, enabled: Boolean, contentDescription: String, onClick: () -> Unit) {
-    val c = Qz.colors
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .then(if (enabled) Modifier.hapticClick(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
+        Box(Modifier.fillMaxWidth().padding(top = 6.dp).height(0.5.dp).background(hairline))
         Box(
-            modifier = Modifier.size(27.dp).clip(CircleShape)
-                .background(if (c.dark) c.surface else Color.White)
-                .graphicsLayer { alpha = if (enabled) 1f else 0.35f },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .hapticClick { onPick(today) },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = contentDescription, tint = c.ink2, modifier = Modifier.size(14.dp))
+            Text("回到今天", color = ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -349,17 +270,17 @@ internal fun SeTimeMenu(
     val minuteScroll = rememberScrollState(initial = (minuteIndex * rowPx - visiblePx / 2f).toInt().coerceAtLeast(0))
     val hours = remember { (0..23).map { it.toString().padStart(2, '0') } }
     val minutes = remember { (0..59).map { it.toString().padStart(2, '0') } }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .then(
                 if (c.dark) Modifier
-                else Modifier.shadow(10.dp, shape, clip = false, ambientColor = Color(0x1420211F), spotColor = Color(0x1A20211F)),
+                else Modifier.shadow(12.dp, shape, clip = false, ambientColor = Color(0x12000000), spotColor = Color(0x26000000)),
             )
             .clip(shape)
             .background(sePanelBg())
-            .border(1.dp, c.line, shape)
-            .padding(5.dp),
+            .border(0.5.dp, seHairline(), shape)
+            .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         TimeColumn(options = hours, selected = selectedHour, scroll = hourScroll, onPick = onPickHour)
@@ -374,17 +295,21 @@ internal fun TimeColumn(
     scroll: androidx.compose.foundation.ScrollState,
     onPick: (String) -> Unit,
 ) {
-    val c = Qz.colors
-    Column(Modifier.width(62.dp).height(224.dp).verticalScroll(scroll)) {
+    Column(Modifier.width(60.dp).height(224.dp).verticalScroll(scroll)) {
         options.forEach { value ->
             val active = value == selected
             Box(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
-                    .background(if (active) c.lime.copy(alpha = 0.22f) else Color.Transparent)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (active) seFillBg() else Color.Transparent)
                     .hapticClick { onPick(value) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(value, color = c.ink, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                Text(
+                    value,
+                    color = if (active) seInk() else seSubInk(),
+                    fontSize = 13.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                )
             }
         }
     }
@@ -402,10 +327,10 @@ internal fun AppRowSkeleton() {
     )
     val base = if (c.dark) Color(0xFF2C2C2E) else Color(0xFFE9E9EE)
     Row(
-        modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 10.dp),
+        modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(base.copy(alpha = alpha)))
+        Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(base.copy(alpha = alpha)))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Box(Modifier.fillMaxWidth(0.62f).height(10.dp).clip(RoundedCornerShape(8.dp)).background(base.copy(alpha = alpha)))

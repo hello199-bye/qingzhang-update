@@ -86,7 +86,7 @@ object AppUpdater {
         return "$owner/$repo"
     }
 
-    fun apiUrl(repo: String): String = "https://api.github.com/repos/$repo/releases/latest"
+    fun apiUrl(repo: String): String = "https://api.github.com/repos/$repo/releases?per_page=20"
 
     /** 从 tag / 名称里解析可比较的版本号。纯数字 tag（如 268 / v268）优先当作 versionCode */
     fun parseVersionCode(tag: String): Int? {
@@ -108,6 +108,32 @@ object AppUpdater {
         val current = parseVersionTriple(currentName) ?: return false
         for (i in 0..2) if (remote[i] != current[i]) return remote[i] > current[i]
         return false
+    }
+
+    /** 比较两个 Release 的版本高低：纯数字 tag 优先，其次 a.b.c 三段版本号，最后按发布时间 */
+    fun compareReleases(a: GhRelease, b: GhRelease): Int {
+        val ca = parseVersionCode(a.tag_name)
+        val cb = parseVersionCode(b.tag_name)
+        if (ca != null && cb != null) return ca.compareTo(cb)
+        val ta = parseVersionTriple(a.tag_name) ?: parseVersionTriple(a.name)
+        val tb = parseVersionTriple(b.tag_name) ?: parseVersionTriple(b.name)
+        if (ta != null && tb != null) {
+            for (i in 0..2) if (ta[i] != tb[i]) return ta[i].compareTo(tb[i])
+        }
+        return a.published_at.compareTo(b.published_at)
+    }
+
+    /**
+     * 从 Release 列表里挑出最新的正式版本。
+     * 不用 /releases/latest：GitHub 的 latest 标记偶尔会指向旧版本（比如旧 Release 被重新编辑发布），
+     * 逐个比较版本号才能保证 330 发布后一定能被检测到，而不是停在 329。
+     */
+    fun pickLatestRelease(releases: List<GhRelease>): GhRelease? {
+        val candidates = releases.filter { !it.draft && it.tag_name.isNotBlank() }
+        if (candidates.isEmpty()) return null
+        val stable = candidates.filter { !it.prerelease }
+        val pool = if (stable.isNotEmpty()) stable else candidates
+        return pool.reduce { best, next -> if (compareReleases(next, best) > 0) next else best }
     }
 
     /** 从 release 的资产里挑出 APK */
@@ -205,10 +231,9 @@ object AppUpdater {
                 else -> return@withContext CheckResult.Failure("检查更新失败（HTTP $code）")
             }
             val raw = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-            val release = json.decodeFromString<GhRelease>(raw)
-            if (release.draft || release.tag_name.isBlank()) {
-                return@withContext CheckResult.Failure("该仓库还没有可用的 Release")
-            }
+            val releases = json.decodeFromString<List<GhRelease>>(raw)
+            val release = pickLatestRelease(releases)
+                ?: return@withContext CheckResult.Failure("该仓库还没有可用的 Release")
             // 先判断版本：已是最新时无需关心有没有 APK 附件
             if (!isNewer(release.tag_name, release.name, currentCode, currentName)) {
                 return@withContext CheckResult.UpToDate

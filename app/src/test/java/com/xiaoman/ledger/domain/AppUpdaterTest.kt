@@ -61,6 +61,25 @@ class AppUpdaterTest {
     }
 
     @Test
+    fun pickLatestRelease_choosesHighestVersionEvenWhenListOrderIsOldFirst() {
+        val r329 = GhRelease(tag_name = "329", name = "青账 2.8.85-native (v329)", published_at = "2026-12-29T10:07:03Z")
+        val r330 = GhRelease(tag_name = "330", name = "青账 2.8.86-native (v330)", published_at = "2026-12-29T10:29:24Z")
+        assertEquals("330", AppUpdater.pickLatestRelease(listOf(r329, r330))?.tag_name)
+        assertEquals("330", AppUpdater.pickLatestRelease(listOf(r330, r329))?.tag_name)
+        assertEquals("330", AppUpdater.pickLatestRelease(listOf(r330, GhRelease(tag_name = "331", draft = true)))?.tag_name)
+        assertEquals("330", AppUpdater.pickLatestRelease(listOf(r330, GhRelease(tag_name = "331", prerelease = true)))?.tag_name)
+        assertNull(AppUpdater.pickLatestRelease(emptyList()))
+        assertNull(AppUpdater.pickLatestRelease(listOf(GhRelease(tag_name = "332", draft = true))))
+    }
+
+    @Test
+    fun pickLatestRelease_comparesDottedTagsFallback() {
+        val a = GhRelease(tag_name = "2.8.85-native", published_at = "")
+        val b = GhRelease(tag_name = "2.8.86-native", published_at = "")
+        assertEquals("2.8.86-native", AppUpdater.pickLatestRelease(listOf(a, b))?.tag_name)
+    }
+
+    @Test
     fun pickApk_prefersPackageArchive() {
         val release = GhRelease(
             assets = listOf(

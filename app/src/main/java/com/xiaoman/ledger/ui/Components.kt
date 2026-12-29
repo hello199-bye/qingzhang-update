@@ -637,7 +637,7 @@ fun Segmented(
 }
 
 @Composable
-fun QzSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+fun QzSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val c = Qz.colors
     val haptic = rememberQzHaptic()
     val trackWidth = 36.dp
@@ -670,7 +670,7 @@ fun QzSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     )
     val interaction = remember { MutableInteractionSource() }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(QzSpacing.MinTouch)
             .toggleable(
                 value = checked,
