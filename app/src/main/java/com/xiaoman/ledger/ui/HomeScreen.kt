@@ -358,7 +358,7 @@ fun HomeScreen(
         }
     }
 
-    // compact：平板宽屏用紧凑胶囊（按文字宽度，不拉伸铺满），筛选按钮仍靠右对齐；手机端保持等宽铺满
+    // compact：平板宽屏用紧凑胶囊（固定最小宽度形成明显胶囊而非圆形，不拉伸铺满），筛选按钮靠右对齐；手机端保持等宽铺满
     val chips: @Composable (Boolean) -> Unit = { compact ->
         Column {
             Row(
@@ -380,7 +380,7 @@ fun HomeScreen(
                                 }
                                 filter = filter.copy(type = id, categoryId = categoryId)
                             },
-                            modifier = if (compact) Modifier else Modifier.weight(1f),
+                            modifier = if (compact) Modifier.widthIn(min = 84.dp) else Modifier.weight(1f),
                         )
                     }
                     if (compact) Spacer(Modifier.weight(1f))
