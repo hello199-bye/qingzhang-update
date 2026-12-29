@@ -62,7 +62,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xiaoman.ledger.data.AuthRules
-import com.xiaoman.ledger.data.CloudUser
 import com.xiaoman.ledger.data.LedgerViewModel
 import kotlinx.coroutines.delay
 

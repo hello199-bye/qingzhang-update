@@ -32,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -130,10 +129,6 @@ fun rememberDockListState(): LazyListState {
 
 /* ---------------- 物理常量（与 WebView dockLens.ts 一致） ---------------- */
 
-internal const val PRESS_SCALE = 1.035f
-internal const val DRAG_START_DP = 6f
-internal const val JELLY_ALONG = 0.055f
-internal const val JELLY_ACROSS = 0.045f
 private const val LENS_W_DP = 88f
 private const val LENS_H_DP = 70f
 

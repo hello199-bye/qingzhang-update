@@ -54,7 +54,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
@@ -330,9 +329,6 @@ internal class SwipeRowRuntime {
 internal val SwipeSettleSpring: AnimationSpec<Float> =
     spring<Float>(dampingRatio = 0.9f, stiffness = 640f, visibilityThreshold = 0.5f)
 
-/** 拖动手势的方向锁兜底阈值（实际优先用系统 touchSlop，保证先于列表滚动决定方向） */
-internal val SwipeSlop = 7.dp
-
 /** 已在操作区外再滑时的阻力系数（橡皮筋） */
 internal const val SWIPE_OVERDRAG = 0.18f
 /** 松手判定展开的速度阈值（px/s） */
@@ -341,8 +337,6 @@ internal const val SWIPE_FLING_PX = 750f
 internal const val SWIPE_MAX_VELOCITY = 2400f
 /** 展开阈值：滑开操作区宽度的 42% 即吸附展开 */
 internal const val SWIPE_OPEN_FRACTION = 0.42f
-
-val LocalSwipeActions = androidx.compose.runtime.compositionLocalOf<SwipeActionsState?> { null }
 
 /** 手机端操作胶囊挂载点：首次按下（[armed]）后才组合两枚胶囊；未触碰过的行零胶囊开销 */
 @Composable

@@ -5,18 +5,14 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,11 +24,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -629,9 +623,6 @@ private const val SWAP_FLICK_DIST = 22f
 private const val SWAP_FLICK_SPEED = 0.55f
 private const val SWAP_SLOP = 6f
 private const val SWAP_SUPPRESS_MS = 360L
-
-private val SwapEase = CubicBezierEasing(0.22f, 0.77f, 0.23f, 1f)
-private val DotEase = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
 /** 单张卡的位置动画 + 拖拽位移（对应 SubscriptionCardSwap 的 DOM transition + 内联 transform） */
 private class SwapCardHolder(initialPos: Int, private val scope: CoroutineScope) {

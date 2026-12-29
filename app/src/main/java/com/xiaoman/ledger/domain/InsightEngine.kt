@@ -1,7 +1,6 @@
 package com.xiaoman.ledger.domain
 
 import androidx.compose.runtime.Immutable
-import com.xiaoman.ledger.data.Adjustment
 import com.xiaoman.ledger.data.LedgerData
 import com.xiaoman.ledger.data.Transaction
 import java.util.Calendar

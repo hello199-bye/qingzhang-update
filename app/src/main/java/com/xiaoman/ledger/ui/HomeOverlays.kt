@@ -1,8 +1,6 @@
 package com.xiaoman.ledger.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,9 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.xiaoman.ledger.data.Account
 import com.xiaoman.ledger.data.Adjustment
-import com.xiaoman.ledger.data.Category
 import com.xiaoman.ledger.data.LedgerData
 import com.xiaoman.ledger.data.Transaction
 import com.xiaoman.ledger.domain.Dates

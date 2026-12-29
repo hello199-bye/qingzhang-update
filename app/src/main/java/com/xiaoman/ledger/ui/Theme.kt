@@ -297,13 +297,6 @@ val WideLightBg = Color(0xFFF2F2F7)
 @Composable
 fun Modifier.qzAmbient(): Modifier = qzAmbient(Qz.colors)
 
-@Composable
-fun Modifier.heroCard(shape: RoundedCornerShape = RoundedCornerShape(QzSpacing.cardRadius)): Modifier {
-    val c = Qz.colors
-    val brush = Brush.linearGradient(listOf(c.heroStart, c.heroEnd))
-    return this.clip(shape).background(brush)
-}
-
 /** 宽屏（平板）布局标记：由 AppRoot 根据可用宽度提供 */
 val LocalWideLayout = staticCompositionLocalOf { false }
 

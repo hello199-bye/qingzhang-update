@@ -75,9 +75,6 @@ import com.xiaoman.ledger.domain.CsvIo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.xiaoman.ledger.domain.Dates
-import com.xiaoman.ledger.domain.Money
-import java.io.ByteArrayInputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -952,16 +949,6 @@ private fun BillRulesDialog(
                 }.padding(horizontal = 6.dp, vertical = 6.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun DataStat(label: String, value: Int, modifier: Modifier = Modifier) {
-    val c = Qz.colors
-    val wide = LocalWideLayout.current
-    Column(modifier) {
-        Text("$value", color = c.ink, fontSize = if (wide) 18.sp else 22.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = c.ink3, fontSize = 12.sp)
     }
 }
 

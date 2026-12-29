@@ -516,6 +516,3 @@ fun Modifier.sharedHeroEnter(
         }
 }
 
-/** 记录当前元素在窗口中的位置（供共享元素过渡取来源矩形） */
-fun Modifier.recordWindowRect(slot: (Rect) -> Unit): Modifier =
-    this.onGloballyPositioned { slot(it.boundsInWindow()) }

@@ -37,7 +37,6 @@ import com.xiaoman.ledger.data.LedgerData
 import com.xiaoman.ledger.data.Transaction
 import com.xiaoman.ledger.domain.BillImport
 import com.xiaoman.ledger.domain.Dates
-import com.xiaoman.ledger.domain.Ids
 import com.xiaoman.ledger.domain.Money
 import com.xiaoman.ledger.domain.RefundMerge
 import kotlin.math.abs
@@ -506,7 +505,3 @@ fun RefundSuggestionDialog(
         },
     )
 }
-
-/** 供导入检测使用：生成配对 key，避免重复提示被忽略过的同一对 */
-@Suppress("unused")
-internal fun refundPairKey(expenseId: String, incomeId: String): String = "$expenseId|$incomeId"

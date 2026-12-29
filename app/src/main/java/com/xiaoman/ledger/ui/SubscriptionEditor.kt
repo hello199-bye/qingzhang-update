@@ -6,26 +6,17 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,10 +41,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -83,28 +72,14 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
@@ -184,6 +159,9 @@ fun SubscriptionEditorScreen(
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    // 平板双栏时左栏独立滚动：校验失败要把左右两栏一起滚回顶部，避免错误提示藏在滚出视口的左栏里
+    val leftScroll = rememberScrollState()
+    val wide = LocalWideLayout.current
     val searchFocus = remember { FocusRequester() }
     val searchBring = remember { BringIntoViewRequester() }
     val iconCache = remember { mutableStateMapOf<String, List<AppIconResult>>() }
@@ -261,7 +239,10 @@ fun SubscriptionEditorScreen(
     fun showError(message: String) {
         error = message
         focusManager.clearFocus()
-        scope.launch { scrollState.animateScrollTo(0) }
+        scope.launch {
+            scrollState.animateScrollTo(0)
+            if (wide) leftScroll.animateScrollTo(0)
+        }
     }
 
     fun chooseCategory(next: String) {
@@ -433,7 +414,6 @@ fun SubscriptionEditorScreen(
         runCatching { searchFocus.requestFocus() }
     }
 
-    val wide = LocalWideLayout.current
     val leftPanelBg = if (c.dark) c.bg else Color(0xFFEEF0F3)
     val panelDivider = c.line.copy(alpha = 0.85f)
     val deleteColor = if (c.dark) Color(0xFFE8927F) else Color(0xFFC0533F)
@@ -443,22 +423,26 @@ fun SubscriptionEditorScreen(
     // ---- 共用区块：手机单栏与平板双栏复用同一套状态与校验 ----
     val heroBlock: @Composable () -> Unit = {
             // ---------- Hero：头像 / 名称 / 金额 / 币种与周期 ----------
+            // 平板双栏左栏更宽更高：头像、名称、金额同步放大一档，避免大屏里仍像手机尺寸
+            val heroShape = RoundedCornerShape(if (wide) 26.dp else 22.dp)
+            val nameFont = if (wide) 23.sp else 21.sp
+            val amountFont = if (wide) 38.sp else 34.sp
             Column(
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(86.dp)) {
+                    Box(Modifier.size(if (wide) 100.dp else 86.dp)) {
                         // 头像按钮：点击展开图标搜索
                         Box(
-                            modifier = Modifier.align(Alignment.Center).size(78.dp)
+                            modifier = Modifier.align(Alignment.Center).size(if (wide) 90.dp else 78.dp)
                                 .hapticClick { picker = null; searchOpen = true },
                         ) {
                             Box(
                                 Modifier.fillMaxSize()
                                     .sharedHeroEnter(hero, visible) { it.icon }
-                                    .shadow(10.dp, RoundedCornerShape(22.dp), clip = false)
-                                    .clip(RoundedCornerShape(22.dp))
+                                    .shadow(if (wide) 12.dp else 10.dp, heroShape, clip = false)
+                                    .clip(heroShape)
                                     .background(
                                         Brush.linearGradient(
                                             listOf(
@@ -473,17 +457,17 @@ fun SubscriptionEditorScreen(
                                 if (iconKind == "app" && trimmedIcon.startsWith("http")) {
                                     RemoteImage(
                                         url = trimmedIcon,
-                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)),
+                                        modifier = Modifier.fillMaxSize().clip(heroShape),
                                         contentDescription = "订阅图标",
                                         fallbackText = name.trim(),
                                     )
                                 } else {
                                     val shown = if (iconKind == "emoji") trimmedIcon.ifEmpty { meta.emoji } else meta.emoji
-                                    Text(shown, fontSize = 34.sp, color = Color.White)
+                                    Text(shown, fontSize = if (wide) 38.sp else 34.sp, color = Color.White)
                                 }
                             }
                             Box(
-                                Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(26.dp)
+                                Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(if (wide) 28.dp else 26.dp)
                                     .shadow(2.dp, CircleShape, clip = false)
                                     .clip(CircleShape).background(Color.White)
                                     .border(1.dp, Color(0x1020211F), CircleShape),
@@ -493,7 +477,7 @@ fun SubscriptionEditorScreen(
                                     Icons.Rounded.Edit,
                                     contentDescription = null,
                                     tint = QzFixed.LimeInk,
-                                    modifier = Modifier.size(13.dp),
+                                    modifier = Modifier.size(if (wide) 14.dp else 13.dp),
                                 )
                             }
                         }
@@ -506,14 +490,14 @@ fun SubscriptionEditorScreen(
                     onValueChange = { name = it.take(40); error = "" },
                     modifier = Modifier
                         .sharedHeroEnter(hero, visible) { it.name }
-                        .padding(top = 6.dp).widthIn(max = 280.dp).fillMaxWidth().padding(horizontal = 4.dp),
+                        .padding(top = if (wide) 10.dp else 6.dp).widthIn(max = if (wide) 320.dp else 280.dp).fillMaxWidth().padding(horizontal = 4.dp),
                     singleLine = true,
                     textStyle = TextStyle(
                         color = c.ink,
-                        fontSize = 21.sp,
+                        fontSize = nameFont,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
-                        lineHeight = 30.sp,
+                        lineHeight = if (wide) 32.sp else 30.sp,
                     ),
                     cursorBrush = SolidColor(c.limeStrong),
                     decorationBox = { inner ->
@@ -522,7 +506,7 @@ fun SubscriptionEditorScreen(
                                 Text(
                                     "订阅名称",
                                     color = c.ink3,
-                                    fontSize = 21.sp,
+                                    fontSize = nameFont,
                                     fontWeight = FontWeight.SemiBold,
                                     textAlign = TextAlign.Center,
                                 )
@@ -536,28 +520,32 @@ fun SubscriptionEditorScreen(
                 Row(
                     modifier = Modifier
                         .sharedHeroEnter(hero, visible) { it.amount }
-                        .padding(top = 2.dp).widthIn(max = 280.dp).fillMaxWidth(),
+                        .padding(top = if (wide) 4.dp else 2.dp).widthIn(max = if (wide) 320.dp else 280.dp).fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(Meta.currencySymbol(currency), color = c.ink2, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                    Text(Meta.currencySymbol(currency), color = c.ink2, fontSize = nameFont, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(2.dp))
                     BasicTextField(
                         value = amountText,
                         onValueChange = { amountText = Money.normalizeAmountText(it); error = "" },
                         // 空值时为灰色占位符与光标预留宽度；有输入后随长度收缩，避免「¥」与数字之间出现大空档
                         modifier = Modifier.width(
-                            if (amountText.isEmpty()) 96.dp else ((amountText.length * 21 + 10).coerceIn(26, 220)).dp,
+                            if (amountText.isEmpty()) {
+                                if (wide) 108.dp else 96.dp
+                            } else {
+                                (amountText.length * (if (wide) 23 else 21) + 10).coerceIn(26, if (wide) 250 else 220).dp
+                            },
                         ),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                         textStyle = TextStyle(
                             color = c.ink,
-                            fontSize = 34.sp,
+                            fontSize = amountFont,
                             fontWeight = FontWeight.Bold,
                             textAlign = if (amountText.isEmpty()) TextAlign.Start else TextAlign.Center,
-                            lineHeight = 42.sp,
+                            lineHeight = if (wide) 46.sp else 42.sp,
                         ),
                         cursorBrush = SolidColor(c.limeStrong),
                         decorationBox = { inner ->
@@ -566,7 +554,7 @@ fun SubscriptionEditorScreen(
                                     Text(
                                         "0.00",
                                         color = c.ink3.copy(alpha = 0.45f),
-                                        fontSize = 34.sp,
+                                        fontSize = amountFont,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(start = 4.dp),
                                     )
@@ -945,6 +933,9 @@ fun SubscriptionEditorScreen(
         }
     }
     val colorBlock: @Composable () -> Unit = {
+        // 平板左栏略放大色块；间距同步收紧，保证 8 个基础色在 720dp 宽弹层里仍能单行排下
+        val swatchSize = if (wide) 32.dp else 30.dp
+        val swatchGap = if (wide) 6.dp else 8.dp
         Text(
             "卡片颜色",
             color = c.ink,
@@ -955,11 +946,11 @@ fun SubscriptionEditorScreen(
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(swatchGap),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
-                Modifier.size(30.dp)
+                Modifier.size(swatchSize)
                     .selectPop(colorKey == "auto", 1.12f)
                     .then(seRingModifier(colorKey == "auto", pill = false))
                     .clip(CircleShape)
@@ -977,7 +968,7 @@ fun SubscriptionEditorScreen(
             SUB_COLOR_SWATCH_KEYS.forEach { key ->
                 val accent = parseHexColor(SubsBrand.palette("", key, "#4A8FF9").accent, c.ink)
                 Box(
-                    Modifier.size(30.dp)
+                    Modifier.size(swatchSize)
                         .selectPop(colorKey == key, 1.12f)
                         .then(seRingModifier(colorKey == key, pill = false))
                         .clip(CircleShape)
@@ -994,13 +985,13 @@ fun SubscriptionEditorScreen(
         Spacer(Modifier.height(8.dp))
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(swatchGap),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SUB_GRADIENT_SWATCH_KEYS.forEach { key ->
                 val p = SubsBrand.palette("", key, "#4A8FF9")
                 Box(
-                    Modifier.size(30.dp)
+                    Modifier.size(swatchSize)
                         .selectPop(colorKey == key, 1.12f)
                         .then(seRingModifier(colorKey == key, pill = false))
                         .clip(CircleShape)
@@ -1444,7 +1435,7 @@ fun SubscriptionEditorScreen(
     }
     val guideToggle: @Composable (Modifier) -> Unit = { mod ->
         Row(
-            modifier = mod.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
+            modifier = mod.heightIn(min = if (wide) 44.dp else 40.dp).clip(RoundedCornerShape(10.dp))
                 .hapticClick { guideOpen = !guideOpen }
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1463,7 +1454,7 @@ fun SubscriptionEditorScreen(
     val deleteBlock: @Composable (Modifier) -> Unit = { mod ->
         if (existing != null) {
             Row(
-                modifier = mod.heightIn(min = 40.dp).clip(RoundedCornerShape(50))
+                modifier = mod.heightIn(min = if (wide) 44.dp else 40.dp).clip(RoundedCornerShape(50))
                     .background(deleteBg)
                     .border(1.dp, deleteBorder, RoundedCornerShape(50))
                     .hapticClick { confirmDelete = true }
@@ -1481,7 +1472,7 @@ fun SubscriptionEditorScreen(
     Column(Modifier.fillMaxSize().imePadding()) {
         // 顶栏：关闭圆钮 + 标题 + 保存胶囊
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (wide) 10.dp else 2.dp, bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = if (wide) 20.dp else 16.dp, end = if (wide) 20.dp else 16.dp, top = if (wide) 10.dp else 2.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircleIconButton(
@@ -1514,11 +1505,11 @@ fun SubscriptionEditorScreen(
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 Column(
                     Modifier
-                        .weight(0.42f)
+                        .weight(0.43f)
                         .fillMaxHeight()
                         .background(leftPanelBg)
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                        .verticalScroll(leftScroll)
+                        .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     heroBlock()
@@ -1528,13 +1519,13 @@ fun SubscriptionEditorScreen(
                     noteBlock()
                 }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(panelDivider))
-                Column(Modifier.weight(0.58f).fillMaxHeight()) {
+                Column(Modifier.weight(0.57f).fillMaxHeight()) {
                     Column(
                         Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .verticalScroll(scrollState)
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 20.dp),
                     ) {
                         Spacer(Modifier.height(2.dp))
                         detailBlock()
@@ -1543,11 +1534,11 @@ fun SubscriptionEditorScreen(
                         Spacer(Modifier.height(8.dp))
                     }
                     if (guideOpen) {
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { guideLines() }
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { guideLines() }
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(panelDivider))
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = if (wide) 16.dp else 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         guideToggle(Modifier.weight(1f))

@@ -9,7 +9,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,8 +18,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animate
@@ -373,26 +370,6 @@ internal fun qzGlassRim(): Color {
     return if (c.dark) Color(0x33FFFFFF) else Color(0xB3FFFFFF)
 }
 
-/**
- * 表面材质选择：开启液态玻璃且传入采样源时用同款玻璃（仅对默认 surface 表面生效，自定义颜色保持原样）；
- * 否则退回经典「裁切 + 实色背景」。
- */
-@Composable
-internal fun Modifier.qzGlassOrSurface(
-    shape: Shape,
-    solid: Color = Qz.colors.surface,
-    glassAlpha: Float = 0.4f,
-): Modifier {
-    val useGlass = LocalGlassEnabled.current &&
-        LocalGlassBackdrop.current != null &&
-        solid == Qz.colors.surface
-    return if (useGlass) {
-        qzLiquidGlass(shape = shape, container = qzGlassContainer(glassAlpha), rim = qzGlassRim())
-    } else {
-        this.clip(shape).background(solid)
-    }
-}
-
 @Composable
 fun QzCard(
     modifier: Modifier = Modifier,
@@ -412,38 +389,6 @@ fun QzCard(
         .then(if (onClick != null) Modifier.hapticClick(onClick = onClick) else Modifier)
         .padding(contentPadding)
     Column(modifier = base, content = content)
-}
-
-@Composable
-fun FullScreenDialog(
-    onDismiss: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        var appear by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { appear = true }
-        val enter by animateFloatAsState(
-            targetValue = if (appear) 1f else 0f,
-            animationSpec = tween(durationMillis = QzMotion.PageMs, easing = QzMotion.EaseEmphasized),
-            label = "screen-enter",
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .qzAmbient()
-                .systemBarsPadding()
-                .imePadding()
-                .graphicsLayer {
-                    alpha = enter
-                    translationY = (1f - enter) * 28.dp.toPx()
-                },
-        ) {
-            content()
-        }
-    }
 }
 
 @Composable
@@ -963,34 +908,6 @@ fun MonogramBadge(
     }
 }
 
-/** 深色主卡右上角的柔光 + 同心细环装饰 */
-@Composable
-fun BoxScope.HeroDecor() {
-    val c = Qz.colors
-    Box(
-        Modifier
-            .align(Alignment.TopEnd)
-            .offset(x = 46.dp, y = (-56).dp)
-            .size(220.dp)
-            .clip(CircleShape)
-            .background(Brush.radialGradient(listOf(c.limeStrong.copy(alpha = 0.34f), Color.Transparent))),
-    )
-    Box(
-        Modifier
-            .align(Alignment.TopEnd)
-            .offset(x = 22.dp, y = (-88).dp)
-            .size(208.dp)
-            .border(1.dp, c.lime.copy(alpha = 0.16f), CircleShape),
-    )
-    Box(
-        Modifier
-            .align(Alignment.TopEnd)
-            .offset(x = 72.dp, y = (-38).dp)
-            .size(118.dp)
-            .border(1.dp, c.lime.copy(alpha = 0.09f), CircleShape),
-    )
-}
-
 /** 主卡大金额：整数大字、小数与 ¥ 小一号，带滚动动画 */
 @Composable
 fun HeroMoney(
@@ -1052,12 +969,6 @@ fun adaptiveSliceColor(hex: String, dark: Boolean, fallback: Color): Color {
     return if (dark && lum < 0.32f) Color(0xFFE6E2D6) else color
 }
 
-fun readableInk(hex: String): Color {
-    val color = parseHexColor(hex, QzFixed.LimeInk)
-    val lum = 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
-    return if (lum > 0.58f) QzFixed.LimeInk else Color.White
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QzDatePickerDialog(
@@ -1088,17 +999,6 @@ fun isoFromUtcMillis(millis: Long): String {
         cal.get(java.util.Calendar.YEAR),
         cal.get(java.util.Calendar.MONTH) + 1,
         cal.get(java.util.Calendar.DAY_OF_MONTH),
-    )
-}
-
-@Composable
-fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        modifier = modifier.padding(horizontal = QzSpacing.Page),
-        color = Qz.colors.ink,
-        fontSize = 24.sp,
-        fontWeight = FontWeight.Bold,
     )
 }
 
@@ -1280,6 +1180,8 @@ fun QzPageSheet(
     showHandle: Boolean = true,
     large: Boolean = false,
     extraWide: Boolean = false,
+    // 个别宽屏弹层（编辑订阅）可单独指定宽度上限；不传时沿用 extraWide / large / 默认档
+    preferredWidth: androidx.compose.ui.unit.Dp? = null,
     visible: Boolean = true,
     // 平板居中弹层：按内容自然高度出卡（短页面底部不再留一大截空白），超过视口 86% 时封顶并滚动。
     // 手机端走底部弹层分支，不读取该值，显示不受影响。
@@ -1335,7 +1237,7 @@ fun QzPageSheet(
         // 平板（wide）居中弹层做成悬浮卡片：两侧留出边距，不再铺满窗口（extraWide 720dp / 其余 660dp）；
         // 视口较窄的居中窗口（640–767dp）再按窗口宽度留出 40dp 边距；手机端 centered=false 走底部弹层，宽度不受影响。
         val tabletWide = LocalWideLayout.current
-        val baseMaxWidth = when {
+        val baseMaxWidth = preferredWidth ?: when {
             extraWide -> 700.dp
             large -> if (tabletWide) 660.dp else 620.dp
             else -> if (tabletWide) 640.dp else 440.dp
