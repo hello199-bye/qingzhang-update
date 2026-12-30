@@ -37,6 +37,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** 未登录 / 游客 / 新账号的默认昵称；账号自己的昵称按 uid 独立保存在偏好设置里 */
+private const val DEFAULT_PROFILE_NAME = "青账"
+
 class LedgerViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext: Context = application.applicationContext
     val prefs = AppPrefs(appContext)
@@ -190,8 +193,15 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 AuthState.SignedOut
             }
         }
-        _profileName.value = prefs.loadProfileName("", "青账")
-        _profileAvatar.value = prefs.loadProfileAvatar("")
+        // 资料按当前身份加载：已登录只读该账号自己的昵称/头像；游客/未登录只显示默认资料，不沿用上一账号
+        if (_authState.value is AuthState.SignedIn) {
+            val uid = activeUserId.orEmpty()
+            // 旧版未分账号的资料只迁移给升级时仍登录着的这个账号，迁移后旧键删除
+            prefs.migrateLegacyProfileTo(uid)
+            loadAccountProfile(uid)
+        } else {
+            showDefaultProfile()
+        }
         registerNetworkCallback()
         if (_authState.value is AuthState.SignedIn) {
             viewModelScope.launch {
@@ -372,6 +382,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         syncApi = null
         lastSyncFailed = false
         _data.value = LedgerData()
+        showDefaultProfile()
         _cloudNotice.value = null
         _authMessage.value = "登录已过期，请重新登录"
         _authState.value = AuthState.SignedOut
@@ -1181,15 +1192,39 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         _themePreference.value = value
     }
 
+    // ---- 个人资料：按账号作用域保存，退出登录只清界面展示，不删账号已保存的资料 ----
+
+    private fun loadAccountProfile(scope: String) {
+        if (scope.isBlank()) {
+            showDefaultProfile()
+            return
+        }
+        _profileName.value = prefs.loadProfileName(scope, DEFAULT_PROFILE_NAME)
+        _profileAvatar.value = prefs.loadProfileAvatar(scope)
+    }
+
+    /** 游客 / 未登录 / 退出登录后的界面展示：恢复默认头像与默认名，不保留上一账号的昵称头像 */
+    private fun showDefaultProfile() {
+        _profileName.value = DEFAULT_PROFILE_NAME
+        _profileAvatar.value = ""
+    }
+
+    private fun currentProfileScope(): String =
+        if (_authState.value is AuthState.SignedIn) ledgerScope.ifBlank { activeUserId.orEmpty() } else ""
+
     fun setProfileName(name: String) {
-        val trimmed = name.trim().take(12).ifBlank { "青账" }
-        prefs.saveProfileName("", trimmed)
+        val scope = currentProfileScope()
+        if (scope.isBlank()) return
+        val trimmed = name.trim().take(12).ifBlank { DEFAULT_PROFILE_NAME }
+        prefs.saveProfileName(scope, trimmed)
         _profileName.value = trimmed
     }
 
     fun setProfileAvatar(path: String?) {
+        val scope = currentProfileScope()
+        if (scope.isBlank()) return
         val clean = path?.trim().orEmpty()
-        prefs.saveProfileAvatar("", clean)
+        prefs.saveProfileAvatar(scope, clean)
         _profileAvatar.value = clean
     }
 
@@ -1390,6 +1425,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 sessionStore.cloudPrompted = true
                 _authMessage.value = null
                 _cloudNotice.value = null
+                // 游客状态只显示默认资料，不沿用上一账号的昵称头像
+                showDefaultProfile()
                 ensureLedgerLoaded()
                 _authState.value = AuthState.Guest
                 refreshSyncStatus()
@@ -1401,9 +1438,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * 退出登录：清掉本地令牌并回登录页。
-     * 当前账号独立的本地账本 ledger_<uid>.json、同步元数据与待传队列都保留（重新登录同一账号继续同步）；
-     * 访客账本与账号账本互相隔离，退出后选择离线使用看到的是访客自己的账本；密码从来没有存在本地。
+     * 退出登录：只清掉本地登录令牌和界面上上一账号的个人资料展示，留在游客（离线）状态，不再跳整页登录页。
+     * 当前账号独立的本地账本 ledger_<uid>.json、同步元数据、待传队列、按 uid 保存的昵称头像都保留
+     * （重新登录同一账号即可恢复）；访客账本与账号账本互相隔离，退出后界面切回访客自己的账本，密码从来没有存在本地。
      */
     fun logout(onDone: () -> Unit = {}) {
         if (_authBusy.value) return
@@ -1449,16 +1486,20 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 ledgerScope = ""
                 ledgerLoaded = false
                 ledgerFromStoredFile = false
-                sessionStore.guestMode = false
+                sessionStore.guestMode = true
                 sessionStore.cloudPrompted = true
                 offlineNotified = false
                 registerCode = null
                 resetCode = null
-                _data.value = LedgerData()
+                // 界面上的个人资料展示立刻回到游客默认，账号已保存的昵称头像仍按 uid 留在本机
+                showDefaultProfile()
                 _recoveryNotice.value = null
                 _cloudNotice.value = null
                 _authMessage.value = null
-                _authState.value = AuthState.SignedOut
+                _data.value = LedgerData()
+                _authState.value = AuthState.Guest
+                // 切回访客账本（与原「先逛逛，离线使用」一致）：账号账本已在上方落盘，不会被删除或改动
+                runCatching { ensureLedgerLoaded() }
                 refreshSyncStatus()
                 _authBusy.value = false
                 onDone()
@@ -1657,6 +1698,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         registerCode = null
         resetCode = null
         lastSyncFailed = false
+        showDefaultProfile()
+        prefs.clearScopedProfile(scope)
         _data.value = LedgerData()
         _recoveryNotice.value = null
         _cloudNotice.value = null
@@ -1740,6 +1783,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             ?: tokens.userId.ifBlank { email }
         activeUserId = uid
         ledgerScope = uid
+        // 切到该账号自己的昵称/头像（没有自定义过则用默认资料），绝不沿用上一个账号或游客的资料
+        loadAccountProfile(uid)
         // 老版本 / 访客遗留的本地账本：合并前先自动备份 ledger.json，并转为该账号的独立账本
         prepareAccountScope(uid)
         attachSync(uid)

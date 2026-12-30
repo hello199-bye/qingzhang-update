@@ -179,6 +179,10 @@ fun AppRoot(
         var logoutConfirm by remember { mutableStateOf(false) }
         var changePasswordDialog by remember { mutableStateOf(false) }
         var deleteAccountDialog by remember { mutableStateOf(false) }
+        // 点头像 / 个人卡：已登录进编辑资料；未登录 / 游客直接进登录注册页（不打开资料编辑）
+        val openProfile: () -> Unit = {
+            if (authState is AuthState.SignedIn) overlay = QzOverlay.ProfileEdit else authDialog = true
+        }
         // 最近搜索（仅搜索功能本机历史，最多 5 条）
         var recentSearches by remember { mutableStateOf(vm.prefs.recentSearches) }
         fun recordRecentSearch(term: String) {
@@ -481,7 +485,7 @@ fun AppRoot(
                             profileAvatar = profileAvatar,
                             month = homeMonth,
                             onMonthChange = { homeMonth = it },
-                            onEditProfile = { overlay = QzOverlay.ProfileEdit },
+                            onEditProfile = openProfile,
                             onAdd = { preset -> sharedHero.clear(); overlay = QzOverlay.TxEditor(null, preset) },
                             onEdit = { tx -> overlay = QzOverlay.TxEditor(tx, tx.type) },
                             onDelete = { tx ->
@@ -557,7 +561,7 @@ fun AppRoot(
                             pendingAdjustments = pendingAdjustments,
                             duplicateGroups = duplicateGroups,
                             aiEnabled = AiClient.isReady(aiConfig),
-                            onEditProfile = { overlay = QzOverlay.ProfileEdit },
+                            onEditProfile = openProfile,
                             onThemeChange = { vm.setThemePreference(it) },
                             onHapticsChange = { vm.setHapticsEnabled(it) },
                             onOpenInsights = {

@@ -62,6 +62,54 @@ import com.xiaoman.ledger.domain.Dates
 import com.xiaoman.ledger.domain.LedgerMath
 import com.xiaoman.ledger.domain.Money
 
+internal data class ProfileCardDisplay(
+    val signedIn: Boolean,
+    val name: String,
+    val avatar: String,
+    val bio: String,
+    val transactionsValue: String,
+    val accountsValue: String,
+    val netValue: String,
+    val trackingDays: Int?,
+)
+
+/**
+ * 「我的」页个人卡展示数据：未登录 / 游客一律使用默认头像、「未登录」与登录引导文案，三项数据归零，
+ * 不读取上一账号的昵称头像与账本统计；已登录才显示当前账号自己的资料与数据。
+ */
+internal fun buildProfileCardDisplay(
+    signedIn: Boolean,
+    profileName: String,
+    profileAvatar: String,
+    transactionCount: Int,
+    accountCount: Int,
+    netWorthCents: Long,
+    trackingDays: Int,
+): ProfileCardDisplay {
+    if (!signedIn) {
+        return ProfileCardDisplay(
+            signedIn = false,
+            name = "未登录",
+            avatar = "",
+            bio = "点击登录，同步你的账目",
+            transactionsValue = "0",
+            accountsValue = "0",
+            netValue = "¥0",
+            trackingDays = null,
+        )
+    }
+    return ProfileCardDisplay(
+        signedIn = true,
+        name = profileName.ifBlank { "青账" },
+        avatar = profileAvatar,
+        bio = "记录每一笔，心里有数。",
+        transactionsValue = "$transactionCount",
+        accountsValue = "$accountCount",
+        netValue = (if (netWorthCents < 0) "−" else "") + "¥" + Money.compactCents(netWorthCents),
+        trackingDays = trackingDays.takeIf { it > 0 },
+    )
+}
+
 @Composable
 fun MoreScreen(
     data: LedgerData,
@@ -122,7 +170,18 @@ fun MoreScreen(
 
     val wide = LocalWideLayout.current
 
-    // 个人卡：纯白小卡，仅头像 / 名字 / 签名 / 记账天数 / 三项账本数据 + 小号编辑入口
+    // 个人卡：已登录显示当前账号头像 / 名字 / 签名 / 记账天数 / 三项数据，整卡点开编辑资料；
+    // 未登录 / 游客只显示默认头像 +「未登录」+ 登录引导，三项数据归零，整卡任意位置点开登录注册页
+    val card = buildProfileCardDisplay(
+        signedIn = account != null,
+        profileName = profileName,
+        profileAvatar = profileAvatar,
+        transactionCount = data.transactions.size,
+        accountCount = data.accounts.size,
+        netWorthCents = net.net,
+        trackingDays = trackingDays,
+    )
+    val openProfileCard: () -> Unit = if (card.signedIn) onEditProfile else onOpenAccount
     val profileBlock: @Composable () -> Unit = {
         val shape = RoundedCornerShape(if (c.dark) QzSpacing.cardRadius else QzSpacing.CardRadius)
         Column(
@@ -138,12 +197,14 @@ fun MoreScreen(
                         .background(Color.White)
                         .border(1.dp, Color(0xFFE8EAEE), shape),
                 )
+                .hapticClick(onClick = openProfileCard)
                 .padding(horizontal = 16.dp, vertical = 13.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ProfileAvatar(
-                    name = profileName,
-                    avatarPath = profileAvatar.ifBlank { null },
+                    // 未登录时传空名字 → 默认头像（品牌字「青」），绝不显示上一账号的头像图片
+                    name = if (card.signedIn) card.name else "",
+                    avatarPath = if (card.signedIn) card.avatar.ifBlank { null } else null,
                     size = 42.dp,
                     bg = if (c.dark) c.insetDeep else Color(0xFF1C1C1E),
                     fontSize = 17,
@@ -151,7 +212,7 @@ fun MoreScreen(
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        profileName,
+                        card.name,
                         color = c.ink,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
@@ -160,19 +221,20 @@ fun MoreScreen(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "记录每一笔，心里有数。",
+                        card.bio,
                         color = c.ink2,
                         fontSize = 11.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (trackingDays > 0) {
+                    val days = card.trackingDays
+                    if (days != null) {
                         Spacer(Modifier.height(2.dp))
-                        Text("已记账 $trackingDays 天", color = c.ink3, fontSize = 10.5.sp)
+                        Text("已记账 $days 天", color = c.ink3, fontSize = 10.5.sp)
                     }
                 }
                 Spacer(Modifier.width(6.dp))
-                // 小号半透明玻璃胶囊编辑入口
+                // 小号半透明玻璃胶囊入口：已登录为「编辑」，未登录为「登录」（点击与整卡一致）
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
@@ -182,14 +244,24 @@ fun MoreScreen(
                             if (c.dark) Color(0x2BFFFFFF) else Color(0x99FFFFFF),
                             RoundedCornerShape(50),
                         )
-                        .hapticClick(onClick = onEditProfile)
+                        .hapticClick(onClick = openProfileCard)
                         .heightIn(min = 28.dp)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = null, tint = c.ink2, modifier = Modifier.size(11.dp))
+                    Icon(
+                        if (card.signedIn) Icons.Rounded.Tune else Icons.Rounded.PersonAdd,
+                        contentDescription = null,
+                        tint = c.ink2,
+                        modifier = Modifier.size(11.dp),
+                    )
                     Spacer(Modifier.width(3.dp))
-                    Text("编辑", color = c.ink, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (card.signedIn) "编辑" else "登录",
+                        color = c.ink,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -197,19 +269,31 @@ fun MoreScreen(
             Spacer(Modifier.height(9.dp))
             Row(Modifier.fillMaxWidth()) {
                 ProfileStat(
-                    "${data.transactions.size}",
+                    card.transactionsValue,
                     "笔流水",
-                    Modifier.weight(1f).hapticClick { onOpenProfileStats(ProfileStatKind.Transactions) },
+                    if (card.signedIn) {
+                        Modifier.weight(1f).hapticClick { onOpenProfileStats(ProfileStatKind.Transactions) }
+                    } else {
+                        Modifier.weight(1f)
+                    },
                 )
                 ProfileStat(
-                    "${data.accounts.size}",
+                    card.accountsValue,
                     "个账户",
-                    Modifier.weight(1f).hapticClick { onOpenProfileStats(ProfileStatKind.Accounts) },
+                    if (card.signedIn) {
+                        Modifier.weight(1f).hapticClick { onOpenProfileStats(ProfileStatKind.Accounts) }
+                    } else {
+                        Modifier.weight(1f)
+                    },
                 )
                 ProfileStat(
-                    (if (net.net < 0) "−" else "") + "¥" + Money.compactCents(net.net),
+                    card.netValue,
                     "净资产",
-                    Modifier.weight(1f).hapticClick { onOpenProfileStats(ProfileStatKind.Net) },
+                    if (card.signedIn) {
+                        Modifier.weight(1f).hapticClick { onOpenProfileStats(ProfileStatKind.Net) }
+                    } else {
+                        Modifier.weight(1f)
+                    },
                 )
             }
         }
@@ -320,7 +404,7 @@ fun MoreScreen(
         }
     }
 
-    // 右栏：记账工具 · 回顾与洞察 · 账号操作
+    // 右栏：记账工具 · 回顾与洞察（账号操作固定放整页最下面，作为最后一个分组）
     val rightColumn: @Composable () -> Unit = {
         MoreSectionLabel("记账工具", first = true)
         QzCard(contentPadding = PaddingValues(vertical = 2.dp)) {
@@ -401,7 +485,11 @@ fun MoreScreen(
                 onClick = onOpenAi,
             )
         }
+    }
 
+    // 账号操作：整页最后一个分组；游客模式只显示「登录 / 注册云端账号」一个入口，
+    // 已登录才显示修改密码 / 退出登录 / 注销账号
+    val accountBlock: @Composable () -> Unit = {
         MoreSectionLabel("账号操作")
         QzCard(contentPadding = PaddingValues(vertical = 2.dp)) {
             if (account == null) {
@@ -519,12 +607,15 @@ fun MoreScreen(
             QzTabTitle("我的", modifier = Modifier.padding(bottom = if (wide) QzSpacing.Tight else 12.dp))
         }
         if (!wide) {
-            // 手机竖屏单栏：按左栏 → 右栏 → 页脚的顺序堆叠
+            // 手机竖屏单栏：左栏 → 右栏 → 账号操作（最后一个分组）→ 页脚
             item(key = "left") {
                 Column(Modifier.padding(horizontal = QzSpacing.Page)) { leftColumn() }
             }
             item(key = "right") {
                 Column(Modifier.padding(horizontal = QzSpacing.Page)) { rightColumn() }
+            }
+            item(key = "account") {
+                Column(Modifier.padding(horizontal = QzSpacing.Page)) { accountBlock() }
             }
             item(key = "foot") {
                 Column(Modifier.padding(horizontal = QzSpacing.Page)) {
@@ -533,7 +624,8 @@ fun MoreScreen(
                 }
             }
         } else {
-            // 平板横屏双栏：左 · 个人卡 / 外观 / 触感 / 通知与数据 / 应用更新 / 隐私说明；右 · 记账工具 / 回顾与洞察 / 账号操作
+            // 平板横屏双栏：左 · 个人卡 / 外观 / 触感 / 通知与数据 / 应用更新；右 · 记账工具 / 回顾与洞察；
+            // 两栏下方整宽放「账号操作」作为最后一个分组，再放页脚
             item(key = "wide-cols") {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = QzSpacing.Page),
@@ -542,12 +634,19 @@ fun MoreScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         leftColumn()
-                        expiryReminderBlock()
-                        privacyFooterBlock()
                     }
                     Column(Modifier.weight(1f)) {
                         rightColumn()
                     }
+                }
+            }
+            item(key = "wide-account") {
+                Column(Modifier.padding(horizontal = QzSpacing.Page)) { accountBlock() }
+            }
+            item(key = "wide-foot") {
+                Column(Modifier.padding(horizontal = QzSpacing.Page)) {
+                    expiryReminderBlock()
+                    privacyFooterBlock()
                 }
             }
         }

@@ -409,15 +409,9 @@ class AppPrefs(context: Context) {
         get() = sp.getString("theme", "system") ?: "system"
         set(value) = sp.edit().putString("theme", value).apply()
 
-    var profileName: String
-        get() = sp.getString("profile_name", "青账") ?: "青账"
-        set(value) = sp.edit().putString("profile_name", value).apply()
-
-    var profileAvatar: String
-        get() = sp.getString("profile_avatar", "") ?: ""
-        set(value) = sp.edit().putString("profile_avatar", value).apply()
-
     // ---- 按账号作用域保存的资料：本机账本用空串，登录后按账号 id 各自独立 ----
+    // 旧版曾把昵称/头像存在不带后缀的 profile_name / profile_avatar（所有账号共用，退出登录后会串号）；
+    // 现在只读写带账号后缀的键，旧键仅在升级时迁移给当时已登录的账号，不再用于游客展示。
 
     private fun scopedKey(base: String, scope: String): String =
         if (scope.isBlank()) base else "${base}_$scope"
@@ -434,6 +428,34 @@ class AppPrefs(context: Context) {
 
     fun saveProfileAvatar(scope: String, value: String) {
         sp.edit().putString(scopedKey("profile_avatar", scope), value).apply()
+    }
+
+    /** 把旧版未分账号的资料迁移给升级时已登录的账号；迁移后删除旧键，其他账号/游客不会读到 */
+    fun migrateLegacyProfileTo(scope: String) {
+        if (scope.isBlank()) return
+        val legacyName = sp.getString("profile_name", null)
+        val legacyAvatar = sp.getString("profile_avatar", null)
+        if (legacyName != null || legacyAvatar != null) {
+            val editor = sp.edit()
+            if (!hasScopedProfile(scope)) {
+                if (legacyName != null) editor.putString(scopedKey("profile_name", scope), legacyName)
+                if (legacyAvatar != null) editor.putString(scopedKey("profile_avatar", scope), legacyAvatar)
+            }
+            editor.remove("profile_name").remove("profile_avatar").apply()
+        }
+    }
+
+    fun hasScopedProfile(scope: String): Boolean =
+        scope.isNotBlank() &&
+            (sp.contains(scopedKey("profile_name", scope)) || sp.contains(scopedKey("profile_avatar", scope)))
+
+    /** 注销账号时清掉该账号在本机保存的昵称/头像 */
+    fun clearScopedProfile(scope: String) {
+        if (scope.isBlank()) return
+        sp.edit()
+            .remove(scopedKey("profile_name", scope))
+            .remove(scopedKey("profile_avatar", scope))
+            .apply()
     }
 
     var legacyMigrationDone: Boolean
